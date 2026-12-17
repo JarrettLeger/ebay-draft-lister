@@ -1,10 +1,12 @@
 from decimal import Decimal
+import re
 from pydantic import BaseModel, ConfigDict, Field
 
 
 class Extraction(BaseModel):
     player: str
     set_name: str
+    insert_name: str
     year: int | None
     team: str
     parallel: str
@@ -21,6 +23,7 @@ class Listing(BaseModel):
     model_config = ConfigDict(extra='forbid')
     player: str = ''
     set_name: str = ''
+    insert_name: str = ''
     year: int | None = None
     team: str = ''
     parallel: str = ''
@@ -43,6 +46,8 @@ def issues(card):
     for field in ('player', 'set_name', 'title', 'description'):
         if not listing.get(field, '').strip():
             result.append(f'Missing {field}')
+    if listing.get('print_run') and not re.search(r'(?<!\d)/' + str(listing['print_run']) + r'(?!\d)', listing.get('title', '')):
+        result.append(f'Include /{listing["print_run"]} in the listing title')
     if listing.get('price') is None:
         result.append('Set a manual price')
     if not listing.get('reviewed'):

@@ -19,7 +19,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
 
 from . import services
-from .compat import HEADER_ROW, INFO_ROWS, build_title
+from .compat import HEADER_ROW, INFO_ROWS, build_title, legacy_title
 from .models import Listing, issues
 from .settings import Settings
 from .folder_sync import sync_folder
@@ -84,13 +84,16 @@ def create_app(data_dir=None):
             conn.execute('INSERT OR REPLACE INTO cards VALUES (?,?)', (card['id'], json.dumps(card)))
 
     def decorate(card):
+        card['listing'].setdefault('insert_name', '')
         card['revision'] = revision(card)
         card['issues'] = issues(card)
-        card['auto_description'] = not card['listing']['description'].strip() or card['listing']['description'] == build_description(card['listing'])
+        card['auto_description'] = not card['listing']['description'].strip() or card['listing']['description'] in (build_description(card['listing']), build_description(card['listing'], legacy=True))
+        card['auto_title'] = not card['listing']['title'].strip() or card['listing']['title'] in (build_title(card['listing']), legacy_title(card['listing']))
         return card
 
     def revision(card):
-        payload = {key: value for key, value in card.items() if key not in ('issues', 'auto_description', 'revision')}
+        payload = {key: value for key, value in card.items() if key not in ('issues', 'auto_description', 'auto_title', 'revision')}
+        payload['listing'] = {'insert_name': '', **payload['listing']}
         return hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
 
     @asynccontextmanager
@@ -218,6 +221,10 @@ def create_app(data_dir=None):
         # Preview only: never save or clear a card's manual edits implicitly.
         return {'description': build_description(listing.model_dump())}
 
+    @app.post('/api/title')
+    def generate_title(listing: Listing):
+        return {'title': build_title(listing.model_dump())}
+
     class RemoveCards(BaseModel):
         ids: list[str] = Field(min_length=1)
         all_cards: bool = False
@@ -328,8 +335,12 @@ def create_app(data_dir=None):
                 raise HTTPException(409, 'Processing; wait before editing')
             updated = listing.model_dump(mode='json')
             previous = card['listing']
+            if not updated['title'].strip() or updated['title'] == previous['title'] and previous['title'] in (build_title(previous), legacy_title(previous)):
+                updated['title'] = build_title(updated)
+                if updated['title'] != listing.title:
+                    updated['reviewed'] = False
             # Keep generated descriptions current, while preserving custom writing.
-            if not updated['description'].strip() or (updated['description'] == previous['description'] == build_description(previous)):
+            if not updated['description'].strip() or (updated['description'] == previous['description'] and previous['description'] in (build_description(previous), build_description(previous, legacy=True))):
                 updated['description'] = build_description(updated)
             card['listing'] = updated
             card['state'] = 'ready' if not issues(card) else 'needs_review'

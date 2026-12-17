@@ -57,7 +57,7 @@ def test_generation_is_preview_only_and_manual_price_is_untouched(tmp_path):
     client = TestClient(create_app(tmp_path))
     card = imported(client)[0]
     listing = card['listing'] | dict(player='Player', parallel='Gold', print_run=50,
-        description='My custom description', price='12.50', reviewed=True)
+        title='Player Gold /50', description='My custom description', price='12.50', reviewed=True)
     client.put(f"/api/cards/{card['id']}", json=listing)
     response = client.post('/api/description', json=listing)
     assert response.status_code == 200 and 'Gold Parallel /50' in response.json()['description']

@@ -57,3 +57,4 @@ body{background:#111815}button,.button,input,select,textarea{background:#202c26;
 .review-notes .warning{margin:10px 0 0;padding:10px;font-size:11px}
 @media(min-width:851px) and (max-width:1100px){.focus-review .workspace{grid-template-columns:205px minmax(0,1fr)}}
 @media(max-width:850px){.focus-review .workspace{grid-template-columns:1fr}.focus-review .card-summary small{display:inline;margin-left:6px}}
+.title-tools{display:flex;align-items:center;gap:8px;justify-content:space-between;margin-top:6px}.title-tools small{font-size:10px}.title-tools button{font-size:10px;padding:5px 8px;white-space:nowrap}

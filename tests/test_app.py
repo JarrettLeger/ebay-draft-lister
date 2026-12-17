@@ -156,7 +156,7 @@ def test_openai_structured_contract(tmp_path, monkeypatch):
         def __exit__(self, *args): pass
         def parse(self, **kwargs):
             captured['request'] = kwargs
-            return SimpleNamespace(output_parsed=Extraction(player='P', set_name='S', year=None, team='',
+            return SimpleNamespace(output_parsed=Extraction(insert_name='', player='P', set_name='S', year=None, team='',
                 parallel='', card_number='', print_run=None, is_rookie=False, is_auto=False,
                 is_relic=False, images_match=None, warnings=[]), usage=None)
     monkeypatch.setenv('OPENAI_API_KEY', 'test-only')
