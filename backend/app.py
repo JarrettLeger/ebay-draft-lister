@@ -1,4 +1,5 @@
 import csv
+import hashlib
 import io
 import json
 import os
@@ -24,6 +25,8 @@ from .settings import Settings
 from .folder_sync import sync_folder
 from .archive import archive_card
 from .descriptions import build_description, description_html
+from .home_access import HomeAccess
+from .source_names import rename_card
 
 ROOT = Path(__file__).resolve().parents[1]
 load_dotenv(ROOT / '.env')
@@ -52,6 +55,7 @@ def create_app(data_dir=None):
         conn.execute('CREATE TABLE IF NOT EXISTS jobs (id TEXT PRIMARY KEY, payload TEXT NOT NULL)')
         conn.execute('CREATE TABLE IF NOT EXISTS sync_sources (source TEXT, digest TEXT, photo TEXT, PRIMARY KEY(source,digest))')
         conn.execute('CREATE TABLE IF NOT EXISTS photo_archives (photo TEXT PRIMARY KEY, payload TEXT NOT NULL)')
+        conn.execute('CREATE TABLE IF NOT EXISTS source_renames (photo TEXT PRIMARY KEY, payload TEXT NOT NULL)')
         for ident, payload in conn.execute('SELECT id,payload FROM jobs').fetchall():
             job = json.loads(payload)
             if job['state'] in ('running', 'cancelling'):
@@ -80,17 +84,31 @@ def create_app(data_dir=None):
             conn.execute('INSERT OR REPLACE INTO cards VALUES (?,?)', (card['id'], json.dumps(card)))
 
     def decorate(card):
+        card['revision'] = revision(card)
         card['issues'] = issues(card)
         card['auto_description'] = not card['listing']['description'].strip() or card['listing']['description'] == build_description(card['listing'])
         return card
 
+    def revision(card):
+        payload = {key: value for key, value in card.items() if key not in ('issues', 'auto_description', 'revision')}
+        return hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
+
     @asynccontextmanager
     async def lifespan(app):
-        yield
-        stopping.set()  # In-flight calls finish; no subsequent card starts.
+        try:
+            sharing.start()
+        except Exception:
+            sharing.error = 'Home access could not start. Re-enable it using this PC’s current home-network address.'
+        try:
+            yield
+        finally:
+            sharing.stop()
+            stopping.set()  # In-flight calls finish; no subsequent card starts.
 
     app = FastAPI(title='eBay Draft Lister v2', lifespan=lifespan)
     app.state.stop_background = stopping.set
+    sharing = HomeAccess(app, root)
+    app.state.home_access = sharing
 
     @app.exception_handler(RequestValidationError)
     async def validation_error(request, exc):
@@ -103,6 +121,8 @@ def create_app(data_dir=None):
 
     @app.middleware('http')
     async def local_only(request: Request, call_next):
+        if request.scope.get('lister.remote'):
+            return await call_next(request)
         host = request.headers.get('host', '').split(':')[0]
         origin = request.headers.get('origin')
         if host not in ('127.0.0.1', 'localhost', 'testserver'):
@@ -112,8 +132,40 @@ def create_app(data_dir=None):
         return await call_next(request)
 
     @app.get('/api/config')
-    def config():
-        return settings.public()
+    def config(request: Request):
+        return settings.public() | {'remote': bool(request.scope.get('lister.remote'))}
+
+    class SharingPreferences(BaseModel):
+        address: str
+        password: str = Field(min_length=12, max_length=128)
+
+    @app.get('/api/sharing')
+    def sharing_status(request: Request):
+        if request.scope.get('lister.remote'):
+            return {'remote': True, 'enabled': True, 'url': sharing.url}
+        return sharing.status()
+
+    @app.post('/api/sharing')
+    def enable_sharing(body: SharingPreferences):
+        try:
+            return sharing.configure(body.address, body.password)
+        except (ValueError, RuntimeError) as exc:
+            raise HTTPException(400, str(exc)) from exc
+        except Exception as exc:
+            raise HTTPException(400, 'Could not start home access. Check this PC’s network address and port 8766.') from exc
+
+    @app.post('/api/sharing/disable')
+    def disable_sharing():
+        sharing.stop(disable=True)
+        return sharing.status()
+
+    @app.get('/api/sharing/laptop-kit')
+    def laptop_kit():
+        try:
+            return Response(sharing.kit(), media_type='application/zip', headers={
+                'Content-Disposition': 'attachment; filename="eBay-Lister-Laptop.zip"'})
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
 
     class Preferences(BaseModel):
         source_folder: str | None = Field(default=None, min_length=1, max_length=2048)
@@ -266,9 +318,12 @@ def create_app(data_dir=None):
         return Response(services.jpeg(photos / name, vision=not full), media_type='image/jpeg')
 
     @app.put('/api/cards/{ident}')
-    def edit(ident: str, listing: Listing):
+    def edit(ident: str, listing: Listing, request: Request):
         with lock:
             card = read(ident)
+            expected = request.headers.get('if-match')
+            if (expected is not None and expected != revision(card)) or (request.scope.get('lister.remote') and not expected):
+                raise HTTPException(409, 'This card changed on another screen. Your edits have not been saved. Copy your edits before reopening the card to review the latest version.')
             if unavailable(card):
                 raise HTTPException(409, 'Processing; wait before editing')
             updated = listing.model_dump(mode='json')
@@ -327,6 +382,23 @@ def create_app(data_dir=None):
         finally:
             sync_lock.release()
 
+    @app.post('/api/cards/{ident}/rename-photos')
+    def rename_photos(ident: str):
+        if not sync_lock.acquire(blocking=False):
+            raise HTTPException(409, 'Wait for sync or export before renaming')
+        try:
+            with lock:
+                card = read(ident)
+                if unavailable(card) or card.get('last_export_id'):
+                    raise HTTPException(409, 'Choose an identified, unexported card that is not processing')
+                if not card['listing']['player'].strip():
+                    raise HTTPException(400, 'Identify the card or save a player name first')
+                rename_card(card, connect)
+                save(card)
+                return decorate(card)
+        finally:
+            sync_lock.release()
+
     @app.post('/api/cards/{ident}/{operation}')
     def process(ident: str, operation: str):
         return process_card(ident, operation)
@@ -367,6 +439,8 @@ def create_app(data_dir=None):
                 card['listing'].update(fields)
                 card['listing'].update(title=build_title(fields), reviewed=False,
                     description=build_description(fields))
+                with sync_lock, lock:
+                    rename_card(card, connect)
             else:
                 for side in ('front', 'back'):
                     if card[side] and not card[side + '_url']:

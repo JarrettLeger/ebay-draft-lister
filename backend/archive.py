@@ -40,7 +40,7 @@ def archive_card(card, connect):
                     raise ValueError('Source location unknown or ambiguous; sync the source folder before retrying export')
                 source_name, checksum = sources[0]
                 source = Path(source_name)
-                done = source.parent / 'Done'
+                done = source.parent / 'Listed'
                 base = slug('_'.join(str(card['listing'].get(k) or '') for k in ('player', 'year', 'set_name')))
                 filename = f'{base}_{card["id"][:8]}_{side}{source.suffix}'
                 target = done / filename
@@ -48,13 +48,16 @@ def archive_card(card, connect):
                 while target.exists():
                     target = done / f'{Path(filename).stem}_{index}{source.suffix}'
                     index += 1
-                plan = dict(source=str(source), digest=checksum, destination=str(target), state='planned')
+                plan = dict(source=str(source), digest=checksum, destination=str(target), state='planned', folder='Listed')
                 with connect() as conn:
                     conn.execute('INSERT INTO photo_archives VALUES (?,?)', (photo, json.dumps(plan)))
             source, target = Path(plan['source']), Path(plan['destination'])
-            expected = source.parent.resolve() / 'Done'
+            folder = plan.get('folder', 'Done')  # Honor existing completed/recovery journals.
+            if folder not in ('Listed', 'Done'):
+                raise ValueError('Unknown archive folder')
+            expected = source.parent.resolve() / folder
             if target.parent.resolve() != expected or source.resolve() == target.resolve():
-                raise ValueError('Archive target must be inside the source folder’s Done directory')
+                raise ValueError('Archive target must be inside the recorded source archive directory')
             if not source.exists():
                 if not target.is_file() or digest(target) != plan['digest']:
                     raise ValueError('Original photo is missing; no verified archived copy was found')

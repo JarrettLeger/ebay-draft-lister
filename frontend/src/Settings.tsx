@@ -1,6 +1,6 @@
 import { useState } from 'react';
 
-export type Config = {openai:boolean;claude?:boolean;provider?:'openai'|'claude';ready?:boolean;openai_model?:string;claude_model?:string;cloudinary:boolean;model:string;cloud_name:string;source_folder:string};
+export type Config = {remote?:boolean;openai:boolean;claude?:boolean;provider?:'openai'|'claude';ready?:boolean;openai_model?:string;claude_model?:string;cloudinary:boolean;model:string;cloud_name:string;source_folder:string};
 export function Settings({config,onSave,onClose}:{config:Config;onSave:(changes:unknown)=>Promise<void>;onClose:()=>void}) {
   const [folder,setFolder]=useState(config.source_folder??'Z:\\Match Day Cards\\eBay'),[model,setModel]=useState(config.openai_model??(config.provider!=='claude'?config.model:undefined)??'gpt-4.1-mini');
   const [provider,setProvider]=useState(config.provider??'openai'),[claudeModel,setClaudeModel]=useState(config.claude_model??(config.provider==='claude'?config.model:undefined)??'claude-sonnet-4-6');
