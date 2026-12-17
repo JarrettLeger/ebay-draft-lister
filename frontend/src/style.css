@@ -38,3 +38,22 @@ body{background:#111815}button,.button,input,select,textarea{background:#202c26;
 @media(min-width:851px){.focus-review main{height:100dvh;display:flex;flex-direction:column;overflow:hidden;position:relative}.focus-review main>.home-access-button{position:absolute;right:20px;top:14px;margin:0}.focus-review .review-mode-bar{padding-right:150px;flex-shrink:0}.focus-review .toolbar,.focus-review .inventory-management,.focus-review .batch-progress,.focus-review .identification-prompt,.focus-review main>.notice,.focus-review .home-status{flex-shrink:0}.focus-review .workspace{height:auto;min-height:0;flex:1}.focus-review .photos img,.focus-review .missing{height:clamp(170px,calc(100dvh - 410px),520px)}}
 @media(max-width:600px){.focus-review .photo-notes{display:block;max-height:90px}}
 @media(min-width:601px){.focus-review .review-photos>.photos{flex:1;min-height:140px}.focus-review .photos figure{display:flex;flex-direction:column;min-height:0}.focus-review .photos .photo-zoom{flex:1;min-height:0;overflow:hidden}.focus-review .photos img,.focus-review .single-photo img{height:100%;max-height:100%;display:block}.focus-review .photos .missing{height:auto;min-height:0;flex:1}.focus-review .photos figcaption{flex-shrink:0}.focus-review .photo-notes{max-height:26%;flex-shrink:1}.focus-review .review-photos>small,.focus-review .photo-view-controls{flex-shrink:0}}
+
+/* Compact inventory: names get the width instead of wrapping around thumbnails. */
+.card-summary{min-width:0;flex:1}.card-summary strong,.card-summary p{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card-summary strong{overflow-wrap:normal}.card-summary p{margin:4px 0}
+.card-button:hover{background:transparent}.card-row:hover{background:#20382a}
+.card-row input[type=checkbox]{flex-shrink:0;margin:0}
+.focus-review .workspace{grid-template-columns:235px minmax(0,1fr)}
+.focus-review .card-row{padding:10px 9px;gap:8px;min-height:76px}
+.focus-review .card-button{gap:9px}.focus-review .card-button img{width:34px;height:48px;flex-shrink:0}
+.focus-review .card-summary strong{font-size:12px;line-height:1.4}
+.focus-review .card-summary p{font-size:10px;font-weight:400}
+.focus-review .card-summary small{display:none}
+.focus-review .card-summary .badge{font-size:9px;padding:2px 5px}
+.review-notes{border:1px solid #635339;border-radius:6px;background:#2b281e;margin:10px 0;padding:10px}
+.review-notes summary{color:#e5d29f;font-weight:600;font-size:12px;cursor:pointer}
+.review-notes summary small{display:block;margin:4px 0 0 14px;font-weight:400;font-size:10px;color:#b9b399}
+.review-notes .warning{margin:10px 0 0;padding:10px;font-size:11px}
+@media(min-width:851px) and (max-width:1100px){.focus-review .workspace{grid-template-columns:205px minmax(0,1fr)}}
+@media(max-width:850px){.focus-review .workspace{grid-template-columns:1fr}.focus-review .card-summary small{display:inline;margin-left:6px}}

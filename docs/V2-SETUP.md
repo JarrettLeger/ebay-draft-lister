@@ -156,3 +156,5 @@ The original `ebay_draft_lister.py` remains unchanged as a legacy reference; it 
 ## Next steps beyond this foundation
 
 Signed standalone Windows installer; configurable shop description templates; better searchable inventory and audit history; legacy sidecar import; automated pairing suggestions; dependency update/CI automation; real-account integration checks. There is no automatic pricing or sold-comps service planned into this foundation.
+
+Review list cleanup: focused review uses compact rows with single-line player/set labels and full-text hover titles. Identification and pairing warnings are retained under a collapsed Review notes count; processing errors and photo rename/archive failures remain visible in their existing sections. Expand notes to inspect uncertain card details before approving.
