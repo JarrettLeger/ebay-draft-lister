@@ -1,5 +1,17 @@
 # eBay Draft Lister v2 — Windows setup
 
+## Everyday use
+
+Follow the five steps across the top of the app. The line beneath them explains the next action and the buttons show how many cards are waiting.
+
+1. **Add photos** opens the source-folder/import tools. Sync the existing source folder to add new photos. Already imported versions stay skipped.
+2. **Identify** sends only new unidentified cards to your configured AI provider when clicked. This uses API credits; already identified cards do not need another call.
+3. **Review** opens the unreviewed cards with photos beside the fields. Correct any details, then use **Mark reviewed & next**. It saves the card, marks review complete and opens the next unreviewed card. The last review switches to the Reviewed list. **Save edits only** keeps a draft without marking it reviewed. Changing listing fields clears the review until you confirm again.
+4. **Upload photos** uploads missing photos for reviewed cards. You do not need to select every card manually. The Reviewed view stays visible and labels show which cards still need uploads.
+5. **Export CSV** exports all currently ready cards, saves a recovery copy and moves their originals to Listed. To export a smaller group, select its checkboxes and use **Export selected CSV**. Incomplete cards remain in inventory; **Show checks to fix** opens the exact listing problems. Price is optional and belongs in your final eBay draft review before publishing.
+
+Status labels distinguish **To review**, **Reviewed · upload photos**, **Fix listing**, **Ready to export** and **CSV exported**. Exported means the file was generated, not that eBay accepted or published it. The usual review view hides maintenance controls. **Add photos & tools** reveals source settings, optional batch actions and a collapsed **Inventory tools & Trash** section. **Photo tools** holds pairing corrections and deliberate per-card reprocessing. Optional pricing and category/condition IDs are collapsed under Optional details; descriptions still generate for export.
+
 ## Start here
 
 1. Install Python 3.12+ (include the `py` launcher) and Node.js 22 LTS+ (includes npm).
@@ -32,7 +44,7 @@ Startup errors appear in a Windows message box. Diagnostic logs are rotated in `
 - **Identify with OpenAI** or **Identify with Claude** sends resized JPEGs only to your selected provider and vision model and validates its structured output. It creates an optimized title of at most 80 characters. Unknowns and mismatches require human inspection. Re-identifying replaces extracted fields/title/description, clears review, and retains manual price. It is a deliberate additional API call, not an automatic background action. Token usage is stored per card; no potentially stale dollar estimate is shown.
 - Edit player, set, flags, title, description, price, category and condition IDs. Condition defaults to the original raw-card ID; verify it for your card. There are no asserted Mint grades, on-card autograph claims, shipping promises, comps, or generated prices. The generated description is a starting point.
 - Save edits before other actions. **Upload listing photos** sends full-resolution, orientation-corrected JPEGs to Cloudinary, including HEIC inputs. These are public hosted listing photos. The API key never reaches the UI. Uploaded sides are cached and reused after a partial failure.
-- Review all fields and photos, leave price blank to set it in eBay (or optionally enter a positive USD price with at most two decimals), check the review box, and save. The checklist shows remaining blockers. Select eligible cards in inventory and **Export selected CSV**.
+- Review all fields and photos, leave price blank to set it in eBay (or optionally enter a positive USD price with at most two decimals), use Mark reviewed & next to save and confirm review. The checklist shows remaining blockers. Select eligible cards in inventory and **Export selected CSV**.
 - Export creates drafts only. Upload the file to Seller Hub → Reports → Upload. Review drafts, current category/condition requirements, shipping, location, return/payment policies and price in Seller Hub before publishing. The CSV keeps the original template information rows, exact column order and identifiers, CRLF line endings, and pipe-separated photo URLs. A stable inventory ID is now populated in the existing SKU column. Formula-like text is escaped for spreadsheet safety.
 
 ### Buyer-friendly descriptions
@@ -47,7 +59,7 @@ The preview updates as you type. Descriptions are edited as plain text: blank li
 
 Use **Search inventory** to find cards by player, set, card number, title or original photo filename. Multiple search words must all match. Filters include **Needs attention**, **No price set (optional)**, **Not reviewed**, **Photos not uploaded**, and **Archive warnings**, in addition to processing states. Sort by newest, player name or natural photo order. The visible count and selection count are shown separately; changing the search/filter clears the selection. **Select visible** skips queued, processing and already exported cards. You can still select an exported card individually for a deliberate re-export, or use its saved CSV download to avoid creating a second export.
 
-**Previous**, **Next**, and **Save & next** work through the current filtered/sorted list. Save & next saves the current edits before opening the next visible card; a validation failure leaves the current edits open. It never checks the review box or invents a price for you. Unsaved changes trigger a warning before switching cards or closing/reloading the page. The export checklist previews your edits immediately and explicitly says when changes still need saving. Prices are optional for draft export. If entered, they must be positive, at most two decimal places, within the supported amount limit.
+**Previous** and **Next** browse cards; unsaved changes prompt before switching. **Mark reviewed & next** is the main completion action: it saves and confirms the review, then opens the next unreviewed card. **Save edits only** saves work without completing the review. New edits clear review, so confirm them again before export. The export checklist shows any remaining title or photo requirements. Prices are optional; entered prices must be positive with at most two decimal places.
 
 Click either card photo to enlarge the full-resolution local image, useful for reading small text and checking parallels. Close it with Escape, the Close button or the backdrop. This does not send photos to an external service.
 
@@ -103,7 +115,7 @@ Back up the entire `data` folder with the app stopped; keep the database and pho
 
 ### Review, descriptions and Trash
 
-The interface uses dark mode and opens in focused review by default. Photos remain visible beside the listing fields, which scroll independently on desktop and laptop screens. **Exit focused review** reveals import and batch setup controls. The description preview is removed; Description and Category & condition IDs are collapsed to keep the review compact. Descriptions are still generated and exported, and custom text remains editable when you expand Description. Switch between Both photos, Front and Back; click a photo for its full-resolution view. The compact photo action buttons share a single row, with horizontal scrolling on small windows. Use Previous, Next or Save & next to work through the filtered inventory.
+The interface uses dark mode and opens in focused review by default. Photos remain visible beside the listing fields, which scroll independently on desktop and laptop screens. **Add photos & tools** reveals import and batch setup controls. The description preview is removed; Description and Category & condition IDs are collapsed to keep the review compact. Descriptions are still generated and exported, and custom text remains editable when you expand Description. Switch between Both photos, Front and Back; click a photo for its full-resolution view. The compact photo action buttons share a single row, with horizontal scrolling on small windows. Use Previous, Next or Save & next to work through the filtered inventory.
 
 Sync does not run identification. After importing/pairing, use **Identify new cards** to submit the unidentified inventory to the configured provider. This makes paid API calls only when clicked. Descriptions start generating once both player and set are known; empty imported cards do not acquire an unsaved placeholder description that blocks identification. Completed batch banners are shown only when their cards remain in inventory; active batches remain visible.
 
