@@ -103,7 +103,7 @@ Back up the entire `data` folder with the app stopped; keep the database and pho
 
 ### Review, descriptions and Trash
 
-The interface uses dark mode. **Start focused review** hides the import and batch setup panels, keeps a narrow card list, and places larger photo views beside the listing fields on wide screens. Switch between Both photos, Front and Back; click a photo for its full-resolution view. The compact photo action buttons share a single row, with horizontal scrolling on small windows. Use Previous, Next or Save & next to work through the filtered inventory.
+The interface uses dark mode and opens in focused review by default. Photos remain visible beside the listing fields, which scroll independently on desktop and laptop screens. **Exit focused review** reveals import and batch setup controls. The description preview is removed; Description and Category & condition IDs are collapsed to keep the review compact. Descriptions are still generated and exported, and custom text remains editable when you expand Description. Switch between Both photos, Front and Back; click a photo for its full-resolution view. The compact photo action buttons share a single row, with horizontal scrolling on small windows. Use Previous, Next or Save & next to work through the filtered inventory.
 
 Sync does not run identification. After importing/pairing, use **Identify new cards** to submit the unidentified inventory to the configured provider. This makes paid API calls only when clicked. Descriptions start generating once both player and set are known; empty imported cards do not acquire an unsaved placeholder description that blocks identification. Completed batch banners are shown only when their cards remain in inventory; active batches remain visible.
 
