@@ -169,3 +169,5 @@ Generated titles update as you edit card details. Existing titles matching the o
 Successful completed batch banners are hidden automatically in both inventory views; active, interrupted, cancelled or failed batches remain available. The title and Rebuild title action are pinned at the top of the review-fields panel so the action remains visible while scrolling.
 
 Blank prices no longer block draft export. They produce an empty Price cell, preserving the CSV column layout and any explicit prices on other cards. Review, title/print-run and uploaded-photo checks still apply. Set final prices in Seller Hub before publishing.
+
+When selected cards block export, the app now lists their names and exact outstanding checks beside the export controls. Review opens a blocked card directly. Keep only ready cards selected excludes unfinished selections without exporting or removing them.
