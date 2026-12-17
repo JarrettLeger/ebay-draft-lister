@@ -58,3 +58,5 @@ body{background:#111815}button,.button,input,select,textarea{background:#202c26;
 @media(min-width:851px) and (max-width:1100px){.focus-review .workspace{grid-template-columns:205px minmax(0,1fr)}}
 @media(max-width:850px){.focus-review .workspace{grid-template-columns:1fr}.focus-review .card-summary small{display:inline;margin-left:6px}}
 .title-tools{display:flex;align-items:center;gap:8px;justify-content:space-between;margin-top:6px}.title-tools small{font-size:10px}.title-tools button{font-size:10px;padding:5px 8px;white-space:nowrap}
+.title-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:12px}.title-heading button{padding:6px 10px;font-size:11px;color:#b8f0cc;border-color:#67a77e;background:#254b35}.title-heading label{margin:0}.review-fields fieldset>.title-input-label{margin-top:6px}.focus-review .batch-progress:not(:has(button)){display:flex}
+.title-section{position:sticky;top:0;z-index:1;background:#19241e;padding-bottom:12px;margin-bottom:12px;border-bottom:1px solid #35483d}.title-section .title-heading{margin-top:0}.title-section .title-input-label{margin-top:6px}
