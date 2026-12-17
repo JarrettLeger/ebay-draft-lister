@@ -99,7 +99,23 @@ Export status records file generation, not confirmed Seller Hub import. Repeat e
 
 Inventory fields, photo references, extraction results, token usage, warnings, successful upload URLs, batch progress and states persist in `data/inventory.sqlite3`. Card states are imported, queued, processing, needs_review, ready, failed, exported. Restart converts interrupted processing into a retryable failed state. Failed requests retain fields and photos. The single server serializes inventory changes and rejects edits while a card is queued or processing. API/network timeouts are bounded; Both AI SDKs use a 60-second request timeout and two retries for transient failures, while Cloudinary retries network failures, 429 and server errors up to three attempts. A crash after a remote upload succeeds but before its URL is saved may create an orphan hosted image on retry.
 
-Back up the entire `data` folder with the app stopped; keep the database and photos together. `LISTER_DATA_DIR` may point to another local folder. No automated cleanup, schema migrations, deletion UI, or legacy inventory migration is included yet. Never delete `data` to troubleshoot without a backup. Avoid concurrent instances on the same data folder.
+Back up the entire `data` folder with the app stopped; keep the database and photos together. `LISTER_DATA_DIR` may point to another local folder. No permanent photo cleanup or legacy inventory migration is included yet. Never delete `data` to troubleshoot without a backup. Avoid concurrent instances on the same data folder.
+
+### Review, descriptions and Trash
+
+The interface uses dark mode. **Start focused review** hides the import and batch setup panels, keeps a narrow card list, and places larger photo views beside the listing fields on wide screens. Switch between Both photos, Front and Back; click a photo for its full-resolution view. The compact photo action buttons share a single row, with horizontal scrolling on small windows. Use Previous, Next or Save & next to work through the filtered inventory.
+
+Descriptions are generated during identification and automatically previewed as you change card details. Generated text is saved with the listing. Typing in Description text switches that card to manual writing; subsequent edits preserve that text. Generate description explicitly returns to automatic generation. Existing custom descriptions are preserved when you open the updated app. Generation uses verified card fields and costs no API credits. Pricing remains manual; there is no market-price estimation service.
+
+**Remove selected** and **Clear inventory** move card records to persistent Trash. Clearing the entire inventory requires typing CLEAR and rejects an inventory that changed since the confirmation opened. **Restore Trash** restores every removed card, its fields and photo references. Removal never deletes original photos, inventory photo copies, Cloudinary images or recovery CSVs. Previously synced source images remain recorded as imported, so syncing does not immediately bring removed cards back. Trash does not reclaim disk space. Removal waits until processing, folder sync and export are finished; restoration waits for batches.
+
+### Using a laptop and OneDrive
+
+Syncing the Desktop shortcut does not install the program or transfer its inventory. The shortcut points to the installation on this computer. The laptop needs its own Python/Node/WebView2 setup and its own locally installed copy, with API keys entered there. Windows-encrypted credentials are generally tied to the original Windows user/computer.
+
+For a one-time transfer, stop the app before copying the entire `data` folder, including photos, to the laptop's local installation. Treat that as an independent inventory: changes do not merge back automatically. A live shared OneDrive database is not supported; concurrent cloud sync can produce conflicting database/photo versions. The `Z:` source drive also needs to be reachable if syncing or archiving original photos there. Already imported photo copies can be reviewed locally without access to Z:. Export on the original desktop if you want its recorded source paths used for archiving.
+
+Automatic cross-computer review synchronization and portable review packs are not implemented. For now, remote access to the desktop's existing app avoids creating two diverging inventories.
 
 ## Development and checks
 

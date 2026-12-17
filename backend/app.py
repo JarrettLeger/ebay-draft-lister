@@ -48,6 +48,7 @@ def create_app(data_dir=None):
 
     with connect() as conn:
         conn.execute('CREATE TABLE IF NOT EXISTS cards (id TEXT PRIMARY KEY, payload TEXT NOT NULL)')
+        conn.execute('CREATE TABLE IF NOT EXISTS trash (id TEXT PRIMARY KEY, payload TEXT NOT NULL, removed_at TEXT NOT NULL)')
         conn.execute('CREATE TABLE IF NOT EXISTS jobs (id TEXT PRIMARY KEY, payload TEXT NOT NULL)')
         conn.execute('CREATE TABLE IF NOT EXISTS sync_sources (source TEXT, digest TEXT, photo TEXT, PRIMARY KEY(source,digest))')
         conn.execute('CREATE TABLE IF NOT EXISTS photo_archives (photo TEXT PRIMARY KEY, payload TEXT NOT NULL)')
@@ -80,6 +81,7 @@ def create_app(data_dir=None):
 
     def decorate(card):
         card['issues'] = issues(card)
+        card['auto_description'] = not card['listing']['description'].strip() or card['listing']['description'] == build_description(card['listing'])
         return card
 
     @asynccontextmanager
@@ -164,6 +166,47 @@ def create_app(data_dir=None):
         # Preview only: never save or clear a card's manual edits implicitly.
         return {'description': build_description(listing.model_dump())}
 
+    class RemoveCards(BaseModel):
+        ids: list[str] = Field(min_length=1)
+        all_cards: bool = False
+
+    @app.get('/api/trash')
+    def trash_count():
+        with connect() as conn:
+            return {'count': conn.execute('SELECT COUNT(*) FROM trash').fetchone()[0]}
+
+    @app.post('/api/trash/remove')
+    def remove_cards(body: RemoveCards):
+        if not sync_lock.acquire(blocking=False):
+            raise HTTPException(409, 'Wait for folder sync or export to finish')
+        try:
+            with lock, connect() as conn:
+                if worker and worker.is_alive():
+                    raise HTTPException(409, 'Wait for the batch to finish')
+                selected = [read(ident) for ident in dict.fromkeys(body.ids)]
+                if any(unavailable(card) for card in selected):
+                    raise HTTPException(409, 'Wait for processing to finish')
+                if body.all_cards and set(body.ids) != {row[0] for row in conn.execute('SELECT id FROM cards')}:
+                    raise HTTPException(409, 'Inventory changed. Refresh before clearing it.')
+                for card in selected:
+                    conn.execute('INSERT INTO trash VALUES (?,?,?)', (card['id'], json.dumps(card), datetime.now(timezone.utc).isoformat()))
+                    conn.execute('DELETE FROM cards WHERE id=?', (card['id'],))
+                return {'removed': len(selected)}
+        finally:
+            sync_lock.release()
+
+    @app.post('/api/trash/restore')
+    def restore_trash():
+        with lock, connect() as conn:
+            if worker and worker.is_alive():
+                raise HTTPException(409, 'Wait for the batch to finish')
+            rows = conn.execute('SELECT id,payload FROM trash ORDER BY rowid').fetchall()
+            if any(conn.execute('SELECT 1 FROM cards WHERE id=?', (ident,)).fetchone() for ident, _ in rows):
+                raise HTTPException(409, 'A card already exists; nothing restored')
+            conn.executemany('INSERT INTO cards VALUES (?,?)', rows)
+            conn.execute('DELETE FROM trash')
+            return {'restored': len(rows)}
+
     class Descriptions(BaseModel):
         ids: list[str] = Field(min_length=1)
 
@@ -228,7 +271,12 @@ def create_app(data_dir=None):
             card = read(ident)
             if unavailable(card):
                 raise HTTPException(409, 'Processing; wait before editing')
-            card['listing'] = listing.model_dump(mode='json')
+            updated = listing.model_dump(mode='json')
+            previous = card['listing']
+            # Keep generated descriptions current, while preserving custom writing.
+            if not updated['description'].strip() or (updated['description'] == previous['description'] == build_description(previous)):
+                updated['description'] = build_description(updated)
+            card['listing'] = updated
             card['state'] = 'ready' if not issues(card) else 'needs_review'
             save(card)
             return decorate(card)
