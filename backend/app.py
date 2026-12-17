@@ -583,7 +583,7 @@ def create_app(data_dir=None):
         with lock:
             selected = [read(ident) for ident in dict.fromkeys(body.ids)]
             if not selected or any(issues(c) or unavailable(c) for c in selected):
-                raise HTTPException(400, 'Select reviewed, priced cards with uploaded photos')
+                raise HTTPException(400, 'Select reviewed cards with complete listing fields and uploaded photos')
             stream = io.StringIO(newline='')
             stream.write('\r\n'.join(INFO_ROWS + [HEADER_ROW]) + '\r\n')
             writer = csv.writer(stream, lineterminator='\r\n')
@@ -593,7 +593,7 @@ def create_app(data_dir=None):
             for card in selected:
                 item = card['listing']
                 writer.writerow(['Draft', card['id'], item['category_id'], safe(item['title']), '',
-                    f"{float(item['price']):.2f}", '1', '|'.join(card[s + '_url'] for s in ('front', 'back') if card[s + '_url']),
+                    '' if item['price'] is None else f"{float(item['price']):.2f}", '1', '|'.join(card[s + '_url'] for s in ('front', 'back') if card[s + '_url']),
                     item['condition_id'], description_html(item['description']), 'FixedPrice'])
             export_id = uuid4().hex
             export_dir = root / 'exports'

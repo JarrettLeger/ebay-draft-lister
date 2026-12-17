@@ -72,6 +72,24 @@ def test_export_gates_format_and_manual_price(workspace, monkeypatch):
     assert TestClient(create_app(root)).get('/api/cards').json()[0]['state'] == 'exported'
 
 
+def test_blank_price_exports_as_empty_draft_cell_with_other_gates_preserved(workspace, monkeypatch):
+    client, root = workspace
+    cards = imported(client, 2)
+    for index, card in enumerate(cards):
+        listing = card['listing'] | dict(player='Player', set_name='Set', title='Player Set',
+            description='See photos', reviewed=True, price=None if index == 0 else '12.50')
+        client.put('/api/cards/' + card['id'], json=listing)
+    assert client.post('/api/export', json={'ids': [c['id'] for c in cards]}).status_code == 400
+    monkeypatch.setattr('backend.services.upload', lambda path: 'https://example.com/photo.jpg')
+    for card in cards:
+        assert client.post('/api/cards/' + card['id'] + '/upload').json()['state'] == 'ready'
+    response = client.post('/api/export', json={'ids': [c['id'] for c in cards]})
+    assert response.status_code == 200
+    rows = list(csv.reader(io.StringIO(response.text)))[-2:]
+    assert [row[5] for row in rows] == ['', '12.50']
+    assert all(len(row) == 11 and row[0] == 'Draft' for row in rows)
+
+
 def test_partial_upload_retry_and_no_duplicate_front(workspace, monkeypatch):
     client, root = workspace
     front, back = imported(client, 2)

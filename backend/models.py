@@ -48,8 +48,6 @@ def issues(card):
             result.append(f'Missing {field}')
     if listing.get('print_run') and not re.search(r'(?<!\d)/' + str(listing['print_run']) + r'(?!\d)', listing.get('title', '')):
         result.append(f'Include /{listing["print_run"]} in the listing title')
-    if listing.get('price') is None:
-        result.append('Set a manual price')
     if not listing.get('reviewed'):
         result.append('Review listing and photo pairing')
     if not card.get('front_url') or (card.get('back') and not card.get('back_url')):
