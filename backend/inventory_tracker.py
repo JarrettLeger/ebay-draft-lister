@@ -107,6 +107,8 @@ def allocate(cards, book, reserved, start_section):
         else:
             sku = next(available, None)
             if not sku:
+                if book.get('installed_only'):
+                    raise TrackerError('No installed divider slots remain from the chosen starting point. Add and configure a physical divider before exporting new cards.')
                 raise TrackerError('All prepared storage dividers are assigned. Add storage before exporting.')
         existing = book['records'].get(sku)
         if existing and book['owners'].get(ident) != sku:
@@ -262,16 +264,53 @@ class InventoryTracker:
             book = snapshot(workbook)
             if start_section not in book['sections']:
                 raise TrackerError('Choose a starting divider from the tracker Storage sheet.')
-        config = dict(enabled=enabled, workbook=workbook, start_section=start_section)
+            if self.config.get('installed_sections') and start_section not in self.config['installed_sections']:
+                raise TrackerError('Choose an installed starting divider. Planned sections are not physical storage yet.')
+        config = dict(self.config, enabled=enabled, workbook=workbook, start_section=start_section)
         temporary = self.path.with_suffix('.tmp')
         temporary.write_text(json.dumps(config), encoding='utf-8')
         temporary.replace(self.path)
         self.config = config
 
+    def allocation_book(self, book):
+        installed = self.config.get('installed_sections')
+        if installed is None:
+            return book
+        if not installed or len(installed) != len(set(installed)) or any(section not in book['sections'] for section in installed):
+            raise TrackerError('Installed storage sections do not match the workbook. Check the physical layout.')
+        order = self.config.get('allocation_sections') or [section for section in book['sections'] if section in installed]
+        if len(order) != len(set(order)) or any(section not in installed for section in order):
+            raise TrackerError('Allocation order contains an uninstalled divider. Check the physical layout.')
+        return dict(book, sections=order, installed_only=True)
+
+    def install_next_divider(self):
+        from .storage_layout import prepare_layout
+        if not self.config['enabled']:
+            raise TrackerError('Connect the tracker before adding a physical divider.')
+        config = dict(self.config)
+        rows, capacity = config.get('physical_rows'), config.get('dividers_per_row_capacity')
+        if not rows or not capacity:
+            raise TrackerError('Confirm the box layout before adding dividers.')
+        box = config.get('physical_box', 'B01')
+        installed = list(config.get('installed_sections') or [])
+        order = [f'{box}-R{row}-D{divider:02}' for row in range(1,rows+1) for divider in range(1,capacity+1)]
+        target = next((section for section in order if section not in installed), None)
+        if not target:
+            raise TrackerError('All dividers in this box are already installed. Configure the next physical box first.')
+        installed.append(target)
+        config.update(installed_sections=installed,
+                      allocation_sections=list(config.get('allocation_sections') or [config['start_section']])+[target],
+                      next_divider=next((section for section in order if section not in installed), None))
+        backup = prepare_layout(config['workbook'], self.root, config)
+        temporary = self.path.with_suffix('.tmp')
+        temporary.write_text(json.dumps(config), encoding='utf-8');temporary.replace(self.path)
+        self.config = config
+        return {'installed': target, 'backup': backup}
+
     def plan(self, cards):
         book = snapshot(self.config['workbook'])
         reserved = self.assignments()
-        planned = allocate(cards, book, reserved, self.config['start_section'])
+        planned = allocate(cards, self.allocation_book(book), reserved, self.config['start_section'])
         needed = sum(row['sku'] not in book['records'] for row in planned.values())
         if needed > len(book['blanks']):
             raise TrackerError('The tracker has no prepared blank inventory rows left.')

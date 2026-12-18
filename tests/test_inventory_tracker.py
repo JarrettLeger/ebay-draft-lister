@@ -40,6 +40,15 @@ def test_conflicts_and_capacity_fail_instead_of_reassigning_skus():
         allocate([{'id': 'card'}], source, {}, 'B01-R3-D04')
 
 
+def test_planned_row_four_cannot_be_used_until_physically_installed():
+    source = book()
+    source['sections'] = ['B01-R3-D04']
+    source['installed_only'] = True
+    source['records'] = {f'B01-R3-D04-{slot:03}': {} for slot in range(1,26)}
+    with pytest.raises(TrackerError, match='installed divider'):
+        allocate([{'id': 'new-card'}], source, {}, 'B01-R3-D04')
+
+
 @pytest.fixture
 def tracked(tmp_path, monkeypatch):
     current = book()

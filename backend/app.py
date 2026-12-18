@@ -158,10 +158,13 @@ def create_app(data_dir=None):
             try:
                 book = tracker_snapshot(tracker.config['workbook'])
                 result.update(tracked=len(book['records']), sections=book['sections'])
-                preview = allocate_skus([{'id': 'preview'}], book, assignments, tracker.config['start_section'])
+                preview = allocate_skus([{'id': 'preview'}], tracker.allocation_book(book), assignments, tracker.config['start_section'])
                 result['next_sku'] = preview['preview']['sku']
             except TrackerError as exc:
-                result['error'] = str(exc)
+                if str(exc).startswith('No installed divider slots'):
+                    result.update(capacity_full=True,capacity_message=str(exc))
+                else:
+                    result['error'] = str(exc)
         return result
 
     class TrackerConfig(BaseModel):
@@ -221,6 +224,27 @@ def create_app(data_dir=None):
             writer.writerow([assignment['sku'], assignment['section'], assignment['slot'], title,
                              assignment.get('legacy_label', ''), assignment.get('synced_at', '')])
         return Response(stream.getvalue(), media_type='text/csv', headers={'Content-Disposition': 'attachment; filename="Storage_SKU_Map.csv"'})
+
+    class InstallDivider(BaseModel):
+        confirmed: Literal[True]
+
+    @app.post('/api/tracker/install-divider')
+    def install_divider(body: InstallDivider, request: Request):
+        if request.scope.get('lister.remote'):
+            raise HTTPException(403, 'Confirm physical storage changes on the main PC')
+        if not sync_lock.acquire(blocking=False):
+            raise HTTPException(409, 'Wait for tracker sync or export to finish')
+        try:
+            with lock:
+                if worker and worker.is_alive():
+                    raise HTTPException(409, 'Wait for the batch to finish')
+                try:
+                    result = tracker.install_next_divider()
+                except TrackerError as exc:
+                    raise HTTPException(409, str(exc)) from exc
+                return dict(tracker_status(request), installed=result['installed'])
+        finally:
+            sync_lock.release()
 
     class SharingPreferences(BaseModel):
         address: str
