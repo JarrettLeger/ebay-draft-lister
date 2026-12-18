@@ -148,6 +148,22 @@ For cards identified before this update, use **Select visible → Rename selecte
 
 New CSV exports save the recovery CSV before moving the selected originals into the source folder's **Listed** directory. Already completed historical archives in **Done** remain in place, and existing recovery journals remain valid; those files are not moved again automatically. Listed means the CSV was produced, not that eBay accepted or published it. Review and upload the CSV in Seller Hub as usual.
 
+## Storage SKUs and the inventory workbook
+
+Open **Storage & SKUs** beside the review controls. Connect the existing tracker workbook and choose a starting divider. This installation is configured for `Z:\Match Day Cards\Inventory\Matchdaycards-Inventory-Tracker.xlsx`, starting at `B01-R3-D04`, as requested. The first batch is assigned `B01-R3-D04-001` through `B01-R3-D04-025`; the next available section follows the order in the Storage sheet, so the next card goes to `B01-R4-D01-001`. It does not fill the unused slot in the preceding divider unless you deliberately change the starting divider.
+
+When tracker integration is enabled, CSV export reserves permanent storage SKUs, writes those SKUs into eBay's Custom label column, saves its recovery CSV, and updates the tracker before moving originals into Listed. A missing, locked, changed, unsupported or full tracker blocks the export and leaves originals in place. A recovery CSV may already exist after a failed tracker save; retry through the app after resolving the error. Stable card-to-SKU assignments prevent a retry from allocating different numbers or adding duplicate tracker rows. They remain reserved when cards are shipped, removed or moved to Trash.
+
+The workbook's prepared Storage sections and their 25-card capacities determine allocation. Graded storage is not allocated by this raw-card workflow. Existing tracker SKUs are never reused, even when Shipped. No new boxes or unprepared worksheet rows are fabricated; the app stops when prepared capacity or blank inventory rows are exhausted. New records receive To file, Draft and Needs update for eBay SKU verification. Actual eBay item numbers, sold dates and unknown prices stay blank. Existing Active/Sold/Shipped statuses, filing decisions, item numbers, notes and prices are preserved. Draft titles may be refreshed from their matching app card.
+
+A backup is saved in `data/tracker-backups` before each workbook change. The app stages and reopens the updated XLSX, verifies unchanged cells/layout and SKU ownership, and replaces the original only after checks pass. Keep the workbook closed in Excel on both PCs during updates. XLSX writing uses openpyxl and does not require an Excel license. Formulas remain formulas, with automatic/full recalculation requested when the workbook is opened. Workbook-level cache values may remain blank until a spreadsheet application recalculates them. Verification included reopening a saved copy and the live workbook read-only in Excel to check Overview totals and divider assigned/to-file counts.
+
+The app and SQLite inventory remain on the host PC; the workbook can stay on Z:. The laptop accesses the same host integration, and tracker settings can only be changed on the main PC. The app is not a live eBay listing/sales synchronizer. Set Active and actual item numbers after publication, keep sold/shipped updates factual, and mark Filed only after physically labeling and placing the card.
+
+**Already exported cards:** Storage & SKUs can register them without creating another eBay CSV or moving photos. Their earlier CSV and online Custom labels remain unchanged. Download **SKU / filing map** to match each old label to its new storage SKU, then edit existing drafts/listings in eBay. New exports automatically contain the correct storage SKU. A registration mapping can also be kept at `data/exports/Storage_SKU_Map.csv`.
+
+An internal Draft Lister reference is kept in each added row's Notes, so sorting the complete Inventory table does not break the card match. Keep that reference and the assigned SKU intact. The app does not label a CSV as an accepted or active eBay listing, and it does not automatically renumber physical cards.
+
 ## Development and checks
 
 ```powershell

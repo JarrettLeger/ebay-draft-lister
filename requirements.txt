@@ -13,3 +13,5 @@ httpx>=0.28,<1
 pywebview>=6,<7
 
 cryptography>=46,<51
+
+openpyxl>=3.1.5,<4

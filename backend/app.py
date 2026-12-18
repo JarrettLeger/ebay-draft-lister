@@ -27,6 +27,7 @@ from .archive import archive_card
 from .descriptions import build_description, description_html
 from .home_access import HomeAccess
 from .source_names import rename_card
+from .inventory_tracker import InventoryTracker, TrackerError, snapshot as tracker_snapshot, allocate as allocate_skus
 
 ROOT = Path(__file__).resolve().parents[1]
 load_dotenv(ROOT / '.env')
@@ -72,6 +73,8 @@ def create_app(data_dir=None):
             if card != json.loads(payload):
                 conn.execute('UPDATE cards SET payload=? WHERE id=?', (json.dumps(card), ident))
 
+    tracker = InventoryTracker(root, connect)
+
     def read(ident):
         with connect() as conn:
             row = conn.execute('SELECT payload FROM cards WHERE id=?', (ident,)).fetchone()
@@ -84,6 +87,11 @@ def create_app(data_dir=None):
             conn.execute('INSERT OR REPLACE INTO cards VALUES (?,?)', (card['id'], json.dumps(card)))
 
     def decorate(card):
+        assignment = tracker.assignment(card['id'])
+        if assignment:
+            card['storage_sku'] = assignment['sku']
+            card['storage_section'] = assignment['section']
+            card['storage_slot'] = assignment['slot']
         card['listing'].setdefault('insert_name', '')
         card['revision'] = revision(card)
         card['issues'] = issues(card)
@@ -92,7 +100,7 @@ def create_app(data_dir=None):
         return card
 
     def revision(card):
-        payload = {key: value for key, value in card.items() if key not in ('issues', 'auto_description', 'auto_title', 'revision')}
+        payload = {key: value for key, value in card.items() if key not in ('issues', 'auto_description', 'auto_title', 'revision', 'storage_sku', 'storage_section', 'storage_slot')}
         payload['listing'] = {'insert_name': '', **payload['listing']}
         return hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
 
@@ -137,6 +145,82 @@ def create_app(data_dir=None):
     @app.get('/api/config')
     def config(request: Request):
         return settings.public() | {'remote': bool(request.scope.get('lister.remote'))}
+
+    @app.get('/api/tracker')
+    def tracker_status(request: Request):
+        assignments = tracker.assignments()
+        with connect() as conn:
+            exported = [json.loads(row[0]) for row in conn.execute('SELECT payload FROM cards')]
+        untracked = [card['id'] for card in exported if card.get('last_export_id') and not assignments.get(card['id'], {}).get('synced_at')]
+        result = dict(tracker.config, remote=bool(request.scope.get('lister.remote')), assigned=len(assignments),
+                      unregistered_ids=untracked, next_sku=None, error=None)
+        if tracker.config['enabled']:
+            try:
+                book = tracker_snapshot(tracker.config['workbook'])
+                result.update(tracked=len(book['records']), sections=book['sections'])
+                preview = allocate_skus([{'id': 'preview'}], book, assignments, tracker.config['start_section'])
+                result['next_sku'] = preview['preview']['sku']
+            except TrackerError as exc:
+                result['error'] = str(exc)
+        return result
+
+    class TrackerConfig(BaseModel):
+        enabled: bool
+        workbook: str = Field(min_length=1, max_length=2048)
+        start_section: str = Field(pattern=r'^B\d{2}-R\d+-D\d{2}$')
+
+    @app.post('/api/tracker/config')
+    def configure_tracker(body: TrackerConfig, request: Request):
+        if request.scope.get('lister.remote'):
+            raise HTTPException(403, 'Manage tracker settings on the main PC')
+        with lock:
+            try:
+                tracker.configure(body.enabled, body.workbook, body.start_section)
+            except TrackerError as exc:
+                raise HTTPException(400, str(exc)) from exc
+        return tracker_status(request)
+
+    class TrackerRegister(BaseModel):
+        ids: list[str] = Field(min_length=1)
+
+    @app.post('/api/tracker/register-exported')
+    def register_exported(body: TrackerRegister):
+        if not sync_lock.acquire(blocking=False):
+            raise HTTPException(409, 'Wait for sync or export to finish')
+        try:
+            with lock:
+                if not tracker.config['enabled']:
+                    raise HTTPException(400, 'Connect the inventory tracker first')
+                if worker and worker.is_alive():
+                    raise HTTPException(409, 'Wait for the batch to finish')
+                selected = [read(ident) for ident in dict.fromkeys(body.ids)]
+                if any(unavailable(card) or not card.get('last_export_id') for card in selected):
+                    raise HTTPException(409, 'Choose already-exported cards that are not processing')
+                try:
+                    book, planned = tracker.plan(selected)
+                    tracker.apply(selected, book, planned, 'register-' + uuid4().hex)
+                except TrackerError as exc:
+                    raise HTTPException(409, str(exc)) from exc
+                return {'registered': len(selected), 'cards': [decorate(card) for card in selected]}
+        finally:
+            sync_lock.release()
+
+    @app.get('/api/tracker/sku-map')
+    def sku_map():
+        stream = io.StringIO(newline='')
+        writer = csv.writer(stream, lineterminator='\r\n')
+        writer.writerow(['Storage SKU', 'Section', 'Slot', 'Card / listing title', 'Previous eBay Custom label', 'Tracker synced'])
+        for ident, assignment in tracker.assignments().items():
+            with connect() as conn:
+                row = conn.execute('SELECT payload FROM cards WHERE id=?', (ident,)).fetchone()
+                if not row:
+                    row = conn.execute('SELECT payload FROM trash WHERE id=?', (ident,)).fetchone()
+            title = json.loads(row[0])['listing']['title'] if row else ''
+            if title.lstrip().startswith(('=', '+', '-', '@')):
+                title = "'" + title
+            writer.writerow([assignment['sku'], assignment['section'], assignment['slot'], title,
+                             assignment.get('legacy_label', ''), assignment.get('synced_at', '')])
+        return Response(stream.getvalue(), media_type='text/csv', headers={'Content-Disposition': 'attachment; filename="Storage_SKU_Map.csv"'})
 
     class SharingPreferences(BaseModel):
         address: str
@@ -584,6 +668,12 @@ def create_app(data_dir=None):
             selected = [read(ident) for ident in dict.fromkeys(body.ids)]
             if not selected or any(issues(c) or unavailable(c) for c in selected):
                 raise HTTPException(400, 'Select reviewed cards with complete listing fields and uploaded photos')
+            book, planned = None, {}
+            if tracker.config['enabled']:
+                try:
+                    book, planned = tracker.plan(selected)
+                except TrackerError as exc:
+                    raise HTTPException(409, str(exc)) from exc
             stream = io.StringIO(newline='')
             stream.write('\r\n'.join(INFO_ROWS + [HEADER_ROW]) + '\r\n')
             writer = csv.writer(stream, lineterminator='\r\n')
@@ -592,7 +682,8 @@ def create_app(data_dir=None):
                 return "'" + value if value.lstrip().startswith(('=', '+', '-', '@')) else value
             for card in selected:
                 item = card['listing']
-                writer.writerow(['Draft', card['id'], item['category_id'], safe(item['title']), '',
+                assignment = planned.get(card['id']) or tracker.assignment(card['id'])
+                writer.writerow(['Draft', assignment['sku'] if assignment else card['id'], item['category_id'], safe(item['title']), '',
                     '' if item['price'] is None else f"{float(item['price']):.2f}", '1', '|'.join(card[s + '_url'] for s in ('front', 'back') if card[s + '_url']),
                     item['condition_id'], description_html(item['description']), 'FixedPrice'])
             export_id = uuid4().hex
@@ -604,6 +695,11 @@ def create_app(data_dir=None):
                 output.write(stream.getvalue())
                 output.flush()
                 os.fsync(output.fileno())
+            if book:
+                try:
+                    tracker.apply(selected, book, planned, export_id)
+                except TrackerError as exc:
+                    raise HTTPException(409, str(exc) + ' Recovery CSV saved; no originals moved. Retry after resolving the tracker problem.') from exc
             archive_warning_count = 0
             for card in selected:
                 card['state'] = 'exported'

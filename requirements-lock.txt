@@ -47,3 +47,6 @@ urllib3==2.8.0
 uvicorn==0.54.0
 
 cryptography==50.0.2
+
+openpyxl==3.1.5
+et-xmlfile==2.0.0
