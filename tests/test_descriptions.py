@@ -66,7 +66,7 @@ def test_generation_is_preview_only_and_manual_price_is_untouched(tmp_path):
     assert persisted['listing']['price'] == '12.50' and persisted['listing']['reviewed'] is True
 
 
-def test_export_formats_description_without_changing_csv_columns(tmp_path, monkeypatch):
+def test_export_formats_description_with_original_columns_preserved(tmp_path, monkeypatch):
     client = TestClient(create_app(tmp_path))
     card = imported(client)[0]
     description = build_description(dict(player='Player', parallel='Purple', print_run=75))
@@ -76,7 +76,7 @@ def test_export_formats_description_without_changing_csv_columns(tmp_path, monke
     client.post(f"/api/cards/{card['id']}/upload")
     response = client.post('/api/export', json={'ids': [card['id']]})
     row = list(csv.reader(io.StringIO(response.text)))[-1]
-    assert len(row) == 11 and '<strong>Player' in row[9] and '<li>Print run: /75</li>' in row[9]
+    assert len(row) == 30 and '<strong>Player' in row[9] and '<li>Print run: /75</li>' in row[9]
     assert row[5] == '10.00'
 
 

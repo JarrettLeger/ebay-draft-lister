@@ -11,6 +11,7 @@ from PIL import Image
 
 from backend.app import create_app
 from backend.compat import HEADER_ROW, INFO_ROWS, build_title
+from backend.item_specifics import COLUMNS
 
 
 @pytest.fixture
@@ -64,9 +65,9 @@ def test_export_gates_format_and_manual_price(workspace, monkeypatch):
     assert client.post(f'/api/cards/{ident}/upload').json()['state'] == 'ready'
     response = client.post('/api/export', json={'ids': [ident, ident]})
     assert response.status_code == 200
-    assert response.text.startswith('\r\n'.join(INFO_ROWS + [HEADER_ROW]) + '\r\n')
+    assert response.text.startswith('\r\n'.join(INFO_ROWS + [HEADER_ROW+','+','.join(COLUMNS)]) + '\r\n')
     rows = list(csv.reader(io.StringIO(response.text)))
-    assert len(rows) == 6 and len(rows[-1]) == 11
+    assert len(rows) == 6 and len(rows[-1]) == 30
     assert rows[-1][0] == 'Draft' and rows[-1][5] == '12.34'
     assert rows[-1][3] == 'Test, Player'
     assert TestClient(create_app(root)).get('/api/cards').json()[0]['state'] == 'exported'
@@ -87,7 +88,7 @@ def test_blank_price_exports_as_empty_draft_cell_with_other_gates_preserved(work
     assert response.status_code == 200
     rows = list(csv.reader(io.StringIO(response.text)))[-2:]
     assert [row[5] for row in rows] == ['', '12.50']
-    assert all(len(row) == 11 and row[0] == 'Draft' for row in rows)
+    assert all(len(row) == 30 and row[0] == 'Draft' for row in rows)
 
 
 def test_partial_upload_retry_and_no_duplicate_front(workspace, monkeypatch):

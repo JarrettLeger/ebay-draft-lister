@@ -5,6 +5,11 @@ from . import grading
 
 
 class Extraction(BaseModel):
+    sport: str = ''
+    season: str = ''
+    manufacturer: str = ''
+    league: str = ''
+    country_of_origin: str = ''
     is_graded: bool = False
     grading_company: str = ''
     grade: str = ''
@@ -43,6 +48,12 @@ class Listing(BaseModel):
     category_id: str = Field(default='261328', pattern=r'^\d+$')
     condition_id: str = Field(default='4000', pattern=r'^\d+$')
     reviewed: bool = False
+    sport: str = Field(default='', max_length=120)
+    season: str = Field(default='', max_length=80)
+    manufacturer: str = Field(default='', max_length=120)
+    league: str = Field(default='', max_length=120)
+    country_of_origin: str = Field(default='', max_length=120)
+    card_condition: str = Field(default='', pattern=r'^(?:Near Mint or Better|Excellent|Very Good|Poor)?$')
     is_graded: bool = False
     grading_company: str = Field(default='', max_length=40)
     grade: str = Field(default='', max_length=30)

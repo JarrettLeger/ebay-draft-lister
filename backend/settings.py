@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 from threading import RLock
+from .item_specifics import POLICIES
 
 DEFAULT_FOLDER = r'Z:\Match Day Cards\eBay'
 FIELDS = ('OPENAI_API_KEY', 'OPENAI_MODEL', 'ANTHROPIC_API_KEY', 'ANTHROPIC_MODEL',
@@ -60,12 +61,13 @@ class Settings:
             openai_model=config['OPENAI_MODEL'], claude_model=config['ANTHROPIC_MODEL'],
             cloudinary=bool(config['CLOUDINARY_CLOUD_NAME'] and config['CLOUDINARY_UPLOAD_PRESET']),
             cloud_name=config['CLOUDINARY_CLOUD_NAME'],
-            source_folder=self.values.get('source_folder', DEFAULT_FOLDER))
+            source_folder=self.values.get('source_folder', DEFAULT_FOLDER),
+            **{key:self.values.get(key,'') for key in POLICIES})
 
     def update(self, changes):
         with self.lock:
             values = json.loads(json.dumps(self.values))
-            for key in ('source_folder', 'model', 'claude_model', 'provider'):
+            for key in ('source_folder', 'model', 'claude_model', 'provider', *POLICIES):
                 if changes.get(key) is not None:
                     values[key] = changes[key].strip()
             connections = values.setdefault('connections', {})

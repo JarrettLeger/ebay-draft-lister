@@ -91,6 +91,10 @@ PROMPT = (
     'fields and warn. A protective case alone is not proof of professional grading. Other graders may be '
     'reported but must be flagged for manual handling. Do not treat a certification number as a card number '
     'or serial print run. Flag qualifiers, altered labels, or unsupported grade text rather than dropping it.'
+    ' Also read sport, season (preserve a visible season such as 2024-25), manufacturer, and league. '
+    'country_of_origin means the manufacturing country explicitly printed on the card (Made in...), '
+    'not the player nationality, team country, brand headquarters, or seller location. Leave it empty '
+    'when not legible. Do not estimate the condition of an ungraded card.'
 )
 
 

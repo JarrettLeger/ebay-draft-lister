@@ -32,6 +32,7 @@ from .source_names import rename_card
 from .batch_history import BatchHistory
 from . import stock
 from . import grading
+from . import item_specifics
 from .inventory_tracker import InventoryTracker, TrackerError, snapshot as tracker_snapshot, allocate as allocate_skus
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -93,7 +94,7 @@ def create_app(data_dir=None):
             conn.execute('INSERT OR REPLACE INTO cards VALUES (?,?)', (card['id'], json.dumps(card)))
 
     def decorate(card):
-        card['listing'] = {**grading.DEFAULTS, **card['listing']}
+        card['listing'] = item_specifics.resolved({**grading.DEFAULTS, **card['listing']})
         assignment = tracker.assignment(card['id'])
         if assignment:
             card['storage_sku'] = assignment['sku']
@@ -108,7 +109,7 @@ def create_app(data_dir=None):
 
     def revision(card):
         payload = {key: value for key, value in card.items() if key not in ('issues', 'auto_description', 'auto_title', 'revision', 'storage_sku', 'storage_section', 'storage_slot')}
-        payload['listing'] = {'insert_name': '', **grading.DEFAULTS, **payload['listing']}
+        payload['listing'] = item_specifics.resolved({'insert_name': '', **grading.DEFAULTS, **payload['listing']})
         return hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
 
     @asynccontextmanager
@@ -290,6 +291,11 @@ def create_app(data_dir=None):
             raise HTTPException(400, str(exc)) from exc
 
     class Preferences(BaseModel):
+        shipping_policy: str | None = Field(default=None, max_length=250)
+        payment_policy: str | None = Field(default=None, max_length=250)
+        return_policy: str | None = Field(default=None, max_length=250)
+        item_location: str | None = Field(default=None, max_length=250)
+        default_card_condition: Literal['','Near Mint or Better','Excellent','Very Good','Poor'] | None = None
         source_folder: str | None = Field(default=None, min_length=1, max_length=2048)
         model: str | None = Field(default=None, min_length=1, max_length=120)
         provider: Literal['openai', 'claude'] | None = None
@@ -642,7 +648,8 @@ def create_app(data_dir=None):
                 card['warnings'] = fields.pop('warnings')
                 if fields.pop('images_match') is False:
                     card['warnings'].append('Front/back may not match; inspect pairing')
-                fields = {**grading.DEFAULTS, **fields}
+                fields = {**item_specifics.FIELDS, **grading.DEFAULTS, **fields}
+                fields.pop('card_condition',None)  # Physical condition is a human review choice.
                 card['listing'].update(fields)
                 card['listing']['condition_id'] = '2750' if fields['is_graded'] else '4000'
                 card['listing'].update(title=build_title(fields), reviewed=False,
@@ -812,7 +819,7 @@ def create_app(data_dir=None):
                     raise HTTPException(409, str(exc)) from exc
             stream = io.StringIO(newline='')
             graded_export = any(c['listing'].get('is_graded') for c in selected)
-            header = HEADER_ROW + (','+','.join(grading.CSV_COLUMNS) if graded_export else '')
+            header = HEADER_ROW + ','+','.join(item_specifics.COLUMNS) + (','+','.join(grading.CSV_COLUMNS) if graded_export else '')
             stream.write('\r\n'.join(INFO_ROWS + [header]) + '\r\n')
             writer = csv.writer(stream, lineterminator='\r\n')
             def safe(value):
@@ -824,6 +831,7 @@ def create_app(data_dir=None):
                 writer.writerow(['Draft', assignment['sku'] if assignment else card['id'], item['category_id'], safe(item['title']), '',
                     '' if item['price'] is None else f"{float(item['price']):.2f}", '1', '|'.join(card[s + '_url'] for s in ('front', 'back') if card[s + '_url']),
                     item['condition_id'], description_html(item['description']), 'FixedPrice'] +
+                    [safe(value) for value in item_specifics.values(item,settings.values)] +
                     (['275010', grading.GRADE_IDS[item['grade']], item['certification_number']] if graded_export and item.get('is_graded') else ['','',''] if graded_export else []))
             export_id = uuid4().hex
             export_dir = root / 'exports'
