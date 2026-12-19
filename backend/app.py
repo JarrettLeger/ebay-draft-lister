@@ -7,6 +7,8 @@ import sqlite3
 import threading
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
+from datetime import date
+from decimal import Decimal
 from typing import Literal
 from pathlib import Path
 from uuid import uuid4
@@ -28,6 +30,8 @@ from .descriptions import build_description, description_html
 from .home_access import HomeAccess
 from .source_names import rename_card
 from .batch_history import BatchHistory
+from . import stock
+from . import grading
 from .inventory_tracker import InventoryTracker, TrackerError, snapshot as tracker_snapshot, allocate as allocate_skus
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -89,6 +93,7 @@ def create_app(data_dir=None):
             conn.execute('INSERT OR REPLACE INTO cards VALUES (?,?)', (card['id'], json.dumps(card)))
 
     def decorate(card):
+        card['listing'] = {**grading.DEFAULTS, **card['listing']}
         assignment = tracker.assignment(card['id'])
         if assignment:
             card['storage_sku'] = assignment['sku']
@@ -103,7 +108,7 @@ def create_app(data_dir=None):
 
     def revision(card):
         payload = {key: value for key, value in card.items() if key not in ('issues', 'auto_description', 'auto_title', 'revision', 'storage_sku', 'storage_section', 'storage_slot')}
-        payload['listing'] = {'insert_name': '', **payload['listing']}
+        payload['listing'] = {'insert_name': '', **grading.DEFAULTS, **payload['listing']}
         return hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
 
     @asynccontextmanager
@@ -159,7 +164,10 @@ def create_app(data_dir=None):
         if tracker.config['enabled']:
             try:
                 book = tracker_snapshot(tracker.config['workbook'])
-                result.update(tracked=len(book['records']), sections=book['sections'])
+                result.update(tracked=len(book['records']), sections=book['sections'], graded_sections=book.get('graded_sections',[]))
+                if tracker.config.get('graded_section'):
+                    graded_preview=allocate_skus([{'id':'graded-preview','listing':{'is_graded':True}}],tracker.allocation_book(book),assignments,tracker.config['start_section'],tracker.config['graded_section'])
+                    result['next_graded_sku']=graded_preview['graded-preview']['sku']
                 preview = allocate_skus([{'id': 'preview'}], tracker.allocation_book(book), assignments, tracker.config['start_section'])
                 result['next_sku'] = preview['preview']['sku']
             except TrackerError as exc:
@@ -173,6 +181,7 @@ def create_app(data_dir=None):
         enabled: bool
         workbook: str = Field(min_length=1, max_length=2048)
         start_section: str = Field(pattern=r'^B\d{2}-R\d+-D\d{2}$')
+        graded_section: str | None = Field(default=None, pattern=r'^(?:G\d{2})?$')
 
     @app.post('/api/tracker/config')
     def configure_tracker(body: TrackerConfig, request: Request):
@@ -180,7 +189,7 @@ def create_app(data_dir=None):
             raise HTTPException(403, 'Manage tracker settings on the main PC')
         with lock:
             try:
-                tracker.configure(body.enabled, body.workbook, body.start_section)
+                tracker.configure(body.enabled, body.workbook, body.start_section, body.graded_section)
             except TrackerError as exc:
                 raise HTTPException(400, str(exc)) from exc
         return tracker_status(request)
@@ -341,6 +350,53 @@ def create_app(data_dir=None):
     @app.get('/api/batches')
     def export_batches():
         return history.list()
+
+    def stock_book():
+        if not tracker.config['enabled']:
+            raise HTTPException(409, 'Connect your inventory workbook in Storage & SKUs first.')
+        return tracker_snapshot(tracker.config['workbook'])
+
+    @app.get('/api/stock')
+    def stock_inventory():
+        try:
+            book = stock_book()
+            records = stock.rows(book)
+            with connect() as conn:
+                photos_by_sku = {sku:json.loads(payload) for sku,payload in conn.execute(
+                    'SELECT storage_assignments.sku,cards.payload FROM storage_assignments JOIN cards ON cards.id=storage_assignments.card_id')}
+            for record in records:
+                card = photos_by_sku.get(record['sku'])
+                if card:record['photos'] = [card[side] for side in ('front','back') if card.get(side)]
+            return dict(revision=book['digest'], records=records)
+        except (TrackerError,OSError) as exc:
+            raise HTTPException(409, str(exc) if isinstance(exc,TrackerError) else 'Cannot read inventory workbook') from exc
+
+    class StockEdit(BaseModel):
+        revision: str = Field(pattern=r'^[0-9a-f]{64}$')
+        filing: Literal['To file','Filed','Missing','Removed']
+        status: Literal['Draft','Active','Sold - to ship','Shipped','Ended']
+        item_number: str = Field(default='', pattern=r'^\d{0,20}$')
+        listed_price: Decimal | None = Field(default=None, ge=0, le=99999999, decimal_places=2)
+        sold_date: date | None = None
+        sku_status: Literal['Saved','Needs update']
+
+    @app.put('/api/stock/{sku}')
+    def edit_stock(sku: str, body: StockEdit):
+        if body.status in ('Sold - to ship','Shipped') and not body.sold_date:
+            raise HTTPException(422, 'Enter the actual sold date before marking sold or shipped.')
+        if not sync_lock.acquire(blocking=False):
+            raise HTTPException(409, 'Wait for sync or export before saving stock changes.')
+        try:
+            with lock:
+                book = stock_book()
+                if book['digest'] != body.revision:
+                    raise TrackerError('Inventory changed. Refresh before saving.')
+                stock.update(book['path'],root,sku,body.revision,body.model_dump(mode='json',exclude={'revision'}))
+                return stock_inventory()
+        except (TrackerError,OSError) as exc:
+            raise HTTPException(409, str(exc) if isinstance(exc,TrackerError) else 'Could not save inventory workbook') from exc
+        finally:
+            sync_lock.release()
 
     @app.get('/api/batches/{ident}')
     def export_batch(ident: str):
@@ -586,7 +642,9 @@ def create_app(data_dir=None):
                 card['warnings'] = fields.pop('warnings')
                 if fields.pop('images_match') is False:
                     card['warnings'].append('Front/back may not match; inspect pairing')
+                fields = {**grading.DEFAULTS, **fields}
                 card['listing'].update(fields)
+                card['listing']['condition_id'] = '2750' if fields['is_graded'] else '4000'
                 card['listing'].update(title=build_title(fields), reviewed=False,
                     description=build_description(fields))
                 with sync_lock, lock:
@@ -730,7 +788,9 @@ def create_app(data_dir=None):
                 except TrackerError as exc:
                     raise HTTPException(409, str(exc)) from exc
             stream = io.StringIO(newline='')
-            stream.write('\r\n'.join(INFO_ROWS + [HEADER_ROW]) + '\r\n')
+            graded_export = any(c['listing'].get('is_graded') for c in selected)
+            header = HEADER_ROW + (','+','.join(grading.CSV_COLUMNS) if graded_export else '')
+            stream.write('\r\n'.join(INFO_ROWS + [header]) + '\r\n')
             writer = csv.writer(stream, lineterminator='\r\n')
             def safe(value):
                 value = str(value)
@@ -740,7 +800,8 @@ def create_app(data_dir=None):
                 assignment = planned.get(card['id']) or tracker.assignment(card['id'])
                 writer.writerow(['Draft', assignment['sku'] if assignment else card['id'], item['category_id'], safe(item['title']), '',
                     '' if item['price'] is None else f"{float(item['price']):.2f}", '1', '|'.join(card[s + '_url'] for s in ('front', 'back') if card[s + '_url']),
-                    item['condition_id'], description_html(item['description']), 'FixedPrice'])
+                    item['condition_id'], description_html(item['description']), 'FixedPrice'] +
+                    (['275010', grading.GRADE_IDS[item['grade']], item['certification_number']] if graded_export and item.get('is_graded') else ['','',''] if graded_export else []))
             export_id = uuid4().hex
             export_dir = root / 'exports'
             export_dir.mkdir(exist_ok=True)

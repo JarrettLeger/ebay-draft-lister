@@ -38,3 +38,10 @@ Inventory tracker integration: a permanent SQLite allocation ledger assigns 25-c
 ### Export batch history
 
 `export_batches` preserves immutable JSON snapshots after durable CSV/tracker writes and before photo archival. GET `/api/batches` lists export summaries; GET `/api/batches/{id}` returns saved card details with canonical storage SKU decoration. Prior exports migrate idempotently from inventory and recoverable Trash references. The React workspace defaults to unexported cards; a separate read-only history viewer provides photo browsing and original CSV downloads. No external eBay synchronization is implied. Verification covers persistence across restart, multiple exports, edits/Trash independence, legacy recovery, missing CSVs, and a browser smoke check on isolated sample inventory.
+
+
+### Manual stock management and PSA slabs
+
+GET `/api/stock` reads the existing tracker and returns a workbook revision plus stock records and readable SKU locations; PUT `/api/stock/{sku}` validates manual filing/listing fields and requires the observed revision. Sold/shipped states require an actual sold date. Stock writes lock, back up, stage, reopen, verify unrelated cells/layout and changed inputs, check the source digest, then replace the workbook. No eBay API mutation is involved.
+
+PSA fields extend both vision extraction and persistent listings with backward-compatible defaults. Title/description generation and QC consume these values. Graded CSVs append eBay condition descriptor columns; ungraded-only exports retain the old format. Graded storage allocation is explicitly configured and advances past existing/reserved G-section numbers. Storage type mismatches block export rather than renumbering a permanent SKU.

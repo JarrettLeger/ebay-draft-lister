@@ -1,6 +1,7 @@
 """Pure legacy-compatible title and CSV definitions; no legacy API imports."""
 
 import re
+from .grading import label as grade_label
 
 def legacy_title(card: dict) -> str:
     """Ordered by what actually drives eBay search matches for sports cards:
@@ -72,8 +73,9 @@ def build_title(card: dict) -> str:
         parallel = re.sub(r'(?<!\d)' + re.escape(run) + r'(?!\d)', '', ' '.join(parallel)).split()
     flags = [label for key, label in (('is_rookie', 'RC'), ('is_auto', 'AUTO'), ('is_relic', 'RELIC')) if card.get(key)]
     team = clean(card.get('team'))
+    graded = grade_label(card)
     def title():
-        return ' '.join(part for part in (player, year, ' '.join(set_words), ' '.join(insert_words), ' '.join(parallel), run, *flags, number, team) if part)
+        return ' '.join(part for part in (player, year, ' '.join(set_words), ' '.join(insert_words), ' '.join(parallel), run, *flags, number, graded, team) if part)
     if len(title()) > 80:
         team = ''
     # Collections is redundant set wording; retain brand and product names first.
@@ -97,7 +99,7 @@ def build_title(card: dict) -> str:
         insert_words = [insert_words[0][:30]]
     if len(title()) > 80:
         # Even pathological player text cannot squeeze the complete /run out.
-        reserved = ' '.join(part for part in (' '.join(insert_words), run) if part)
+        reserved = ' '.join(part for part in (' '.join(insert_words), run, graded) if part)
         budget = 80 - len(reserved) - (1 if reserved else 0)
         words = player.split()
         while len(' '.join(words)) > budget and len(words) > 1:

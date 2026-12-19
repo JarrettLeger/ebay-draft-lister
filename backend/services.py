@@ -84,6 +84,13 @@ PROMPT = (
     'do not establish collector rarity. Do not claim rare, SSP, case hit or print quantities from appearance. '
     'print_run is the positive denominator of a visible stamped serial number (03/25 means 25), otherwise null. '
     'Flag unreadable details and mismatched images in warnings.'
+    ' Inspect the slab label at the top of the holder as well as the card. Set is_graded true only for '
+    'a visible professional grading slab. For PSA, read grading_company PSA, grade (numeric text such as '
+    '9 or 10, or Authentic), and certification_number exactly as printed, keeping leading zeros. '
+    'Copy an assigned grade from the label; never estimate one from appearance. Empty unreadable grade/cert '
+    'fields and warn. A protective case alone is not proof of professional grading. Other graders may be '
+    'reported but must be flagged for manual handling. Do not treat a certification number as a card number '
+    'or serial print run. Flag qualifiers, altered labels, or unsupported grade text rather than dropping it.'
 )
 
 

@@ -16,7 +16,7 @@ from test_app import image
 def fields():
     return dict(insert_name='', player='Player', set_name='Test Set', year=2024, team='', parallel='',
                 card_number='1', print_run=None, is_rookie=False, is_auto=False,
-                is_relic=False, images_match=True, warnings=[])
+                is_relic=False, images_match=True, warnings=[],is_graded=False,grading_company='',grade='',certification_number='')
 
 
 def test_legacy_settings_default_to_openai(tmp_path, monkeypatch):

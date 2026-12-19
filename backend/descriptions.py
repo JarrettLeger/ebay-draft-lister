@@ -1,6 +1,7 @@
 """Buyer-friendly copy from visible/reviewed fields; no generated value or condition claims."""
 from html import escape
 import re
+from .grading import label as grade_label
 
 
 def build_description(card, legacy=False):
@@ -37,6 +38,10 @@ def build_description(card, legacy=False):
     else:
         intro = f'{player} trading card.' if player else 'Please see the photos for card details.'
     details = []
+    if grade_label(card):
+        details.append('Grading: '+grade_label(card))
+    if card.get('is_graded') and card.get('certification_number'):
+        details.append('Certification number: '+card['certification_number'])
     if insert_name:
         details.append(f'Insert / subset: {insert_name}')
     if parallel:

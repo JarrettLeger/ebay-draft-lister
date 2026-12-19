@@ -1,9 +1,14 @@
 from decimal import Decimal
 import re
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+from . import grading
 
 
 class Extraction(BaseModel):
+    is_graded: bool = False
+    grading_company: str = ''
+    grade: str = ''
+    certification_number: str = ''
     player: str
     set_name: str
     insert_name: str
@@ -38,11 +43,27 @@ class Listing(BaseModel):
     category_id: str = Field(default='261328', pattern=r'^\d+$')
     condition_id: str = Field(default='4000', pattern=r'^\d+$')
     reviewed: bool = False
+    is_graded: bool = False
+    grading_company: str = Field(default='', max_length=40)
+    grade: str = Field(default='', max_length=30)
+    certification_number: str = Field(default='', max_length=30)
+
+    @model_validator(mode='after')
+    def graded_condition(self):
+        if self.is_graded:
+            self.grading_company=self.grading_company.strip().upper()
+            self.grade=self.grade.strip()
+            self.certification_number=self.certification_number.strip()
+            self.condition_id='2750'
+        elif self.condition_id=='2750':
+            self.condition_id='4000'
+        return self
 
 
 def issues(card):
     listing = card['listing']
     result = []
+    result.extend(grading.issues(listing))
     for field in ('player', 'set_name', 'title', 'description'):
         if not listing.get(field, '').strip():
             result.append(f'Missing {field}')

@@ -80,21 +80,24 @@ def snapshot(path):
                 if not match or match[1] not in sections or not 1 <= int(match[2]) <= 25:
                     raise TrackerError('Tracker contains an invalid raw-card storage SKU: ' + sku)
         blanks = [row for row in range(9, 1009) if not inv.get(row, {}).get('B') and not any(inv.get(row, {}).get(col) for col in ('C', 'D', 'E', 'H', 'I', 'J', 'K', 'L'))]
+        graded_sections = [cells['B'] for row,cells in sorted(storage.items()) if row>=9 and re.fullmatch(r'G\d{2}',cells.get('B',''))]
         return dict(path=str(path), digest=hashlib.sha256(raw).hexdigest(), records=records,
-                    owners=owners, sections=sections, blanks=blanks)
+                    owners=owners, sections=sections, graded_sections=graded_sections, blanks=blanks)
     except TrackerError:
         raise
     except Exception as exc:
         raise TrackerError('Cannot read the inventory tracker. Check the Z: drive and workbook path.') from exc
 
 
-def allocate(cards, book, reserved, start_section):
+def allocate(cards, book, reserved, start_section, graded_section=''):
     if start_section not in book['sections']:
         raise TrackerError('Starting divider is not in the tracker Storage sheet.')
     used = set(book['records']) | {row['sku'] for row in reserved.values()}
     available = (f'{section}-{slot:03}' for section in book['sections'][book['sections'].index(start_section):]
                  for slot in range(1, 26) if f'{section}-{slot:03}' not in used)
     result = {}
+    graded_slots = [int(s.rsplit('-',1)[1]) for s in used if graded_section and re.fullmatch(re.escape(graded_section)+r'-\d{3}',s)]
+    graded_available = iter(range(max(graded_slots,default=0)+1,1000))
     for card in cards:
         ident = card['id']
         prior = reserved.get(ident)
@@ -105,12 +108,21 @@ def allocate(cards, book, reserved, start_section):
         elif ident in book['owners']:
             sku = book['owners'][ident]
         else:
-            sku = next(available, None)
+            if card.get('listing',{}).get('is_graded'):
+                if not graded_section or graded_section not in book.get('graded_sections',[]):
+                    raise TrackerError('Choose an existing graded storage section in Storage & SKUs before exporting PSA slabs.')
+                slot = next(graded_available,None)
+                if slot is None:raise TrackerError('Graded SKU numbering is full. Configure another physical graded section.')
+                sku = f'{graded_section}-{slot:03}'
+            else:
+                sku = next(available, None)
             if not sku:
                 if book.get('installed_only'):
                     raise TrackerError('No installed divider slots remain from the chosen starting point. Add and configure a physical divider before exporting new cards.')
                 raise TrackerError('All prepared storage dividers are assigned. Add storage before exporting.')
         existing = book['records'].get(sku)
+        if 'listing' in card and bool(card['listing'].get('is_graded')) != sku.startswith('G'):
+            raise TrackerError('This permanent SKU uses a different storage type. Resolve the raw/graded storage location before exporting; it will not be renumbered automatically.')
         if existing and book['owners'].get(ident) != sku:
             raise TrackerError('Reserved SKU is already used by another tracker item: ' + sku)
         section, slot = sku.rsplit('-', 1)
@@ -256,7 +268,7 @@ class InventoryTracker:
             row = conn.execute('SELECT payload FROM storage_assignments WHERE card_id=?', (ident,)).fetchone()
         return json.loads(row[0]) if row else None
 
-    def configure(self, enabled, workbook, start_section):
+    def configure(self, enabled, workbook, start_section, graded_section=None):
         existing = self.assignments()
         if existing and str(Path(workbook).resolve()).casefold() != str(Path(self.config['workbook']).resolve()).casefold():
             raise TrackerError('This inventory already has assigned SKUs. Keep its existing tracker workbook.')
@@ -266,7 +278,10 @@ class InventoryTracker:
                 raise TrackerError('Choose a starting divider from the tracker Storage sheet.')
             if self.config.get('installed_sections') and start_section not in self.config['installed_sections']:
                 raise TrackerError('Choose an installed starting divider. Planned sections are not physical storage yet.')
+            if graded_section and graded_section not in book.get('graded_sections',[]):
+                raise TrackerError('Choose a graded section already present in the Storage sheet.')
         config = dict(self.config, enabled=enabled, workbook=workbook, start_section=start_section)
+        if graded_section is not None:config['graded_section']=graded_section
         temporary = self.path.with_suffix('.tmp')
         temporary.write_text(json.dumps(config), encoding='utf-8')
         temporary.replace(self.path)
@@ -310,7 +325,7 @@ class InventoryTracker:
     def plan(self, cards):
         book = snapshot(self.config['workbook'])
         reserved = self.assignments()
-        planned = allocate(cards, self.allocation_book(book), reserved, self.config['start_section'])
+        planned = allocate(cards, self.allocation_book(book), reserved, self.config['start_section'], self.config.get('graded_section',''))
         needed = sum(row['sku'] not in book['records'] for row in planned.values())
         if needed > len(book['blanks']):
             raise TrackerError('The tracker has no prepared blank inventory rows left.')
