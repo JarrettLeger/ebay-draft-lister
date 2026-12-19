@@ -236,3 +236,6 @@ Titles reserve the PSA grade within the 80-character limit, and descriptions inc
 Under **Storage & SKUs**, choose an existing physical graded section (such as G01) before exporting slabs. It continues after the highest recorded/reserved graded slot, rather than using raw-card divider slots or reusing gaps. Existing assignments are never silently converted between raw and graded locations. If numbering exceeds 999, configure another physical graded section; this numbering limit is not a claim about slab storage capacity.
 
 Descriptor IDs follow [eBay's trading-card condition documentation](https://developer.ebay.com/api-docs/user-guides/static/mip-user-guide/mip-enum-condition-descriptor-ids-for-trading-cards.html). Sample CSV serialization and descriptor values are tested locally; a real graded CSV has not been uploaded to Seller Hub as part of this change. Review the imported eBay draft before publication.
+
+
+The app opens to the full Draft lister dashboard with source-folder sync controls visible. Use **Focused card review** (or the Review workflow step) for the compact photo-and-fields workspace, then **Back to dashboard** to return.
