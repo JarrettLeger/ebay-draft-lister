@@ -1,7 +1,8 @@
 import {useEffect,useState} from 'react';
 type Status={graded_section?:string;graded_sections?:string[];next_graded_sku?:string;enabled:boolean;workbook:string;start_section:string;remote:boolean;assigned:number;tracked?:number;next_sku?:string;unregistered_ids:string[];error?:string;physical_rows?:number;dividers_per_row_capacity?:number;installed_sections?:string[];next_divider?:string;capacity_full?:boolean;capacity_message?:string};
-export function InventoryTracker({version,disabled,onChanged,setWorking}:{version:string;disabled:boolean;onChanged:()=>Promise<void>;setWorking:(working:boolean)=>void}){
+export function InventoryTracker({version,disabled,onChanged,setWorking,openRequest=0}:{openRequest?:number;version:string;disabled:boolean;onChanged:()=>Promise<void>;setWorking:(working:boolean)=>void}){
   const [status,setStatus]=useState<Status|null>(null),[open,setOpen]=useState(false),[path,setPath]=useState(''),[section,setSection]=useState('B01-R3-D04'),[working,setLocalWorking]=useState(false),[message,setMessage]=useState('');
+  useEffect(()=>{if(openRequest){setOpen(true);load().catch(e=>setMessage(e.message));}},[openRequest]);
   const [gradedSection,setGradedSection]=useState('');
   const [installedConfirmed,setInstalledConfirmed]=useState(false);
   async function load(){const r=await fetch('/api/tracker');if(!r.ok)throw Error('Could not read tracker settings');const value=await r.json();setStatus(value);setPath(value.workbook);setSection(value.start_section);setGradedSection(value.graded_section||'');}

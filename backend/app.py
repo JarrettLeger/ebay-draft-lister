@@ -766,6 +766,29 @@ def create_app(data_dir=None):
     class Export(BaseModel):
         ids: list[str]
 
+    @app.post('/api/export/check')
+    def check_export(body: Export):
+        # Read-only preflight: do not reserve SKUs, write CSVs, or move photos.
+        with lock:
+            selected = [read(ident) for ident in dict.fromkeys(body.ids)]
+            blockers = [{'id':c['id'],'title':c['listing']['player'] or c['original'],
+                         'issues':issues(c)+(['Wait for processing'] if unavailable(c) else [])} for c in selected]
+            blockers = [c for c in blockers if c['issues']]
+            if not selected or blockers:
+                return dict(ready=False,kind='listing',message='Review the remaining listing checks.',cards=blockers)
+            if tracker.config['enabled']:
+                try:
+                    book=tracker_snapshot(tracker.config['workbook'])
+                    planned=allocate_skus(selected,tracker.allocation_book(book),tracker.assignments(),tracker.config['start_section'],tracker.config.get('graded_section',''))
+                    if sum(row['sku'] not in book['records'] for row in planned.values())>len(book['blanks']):
+                        raise TrackerError('No prepared inventory rows remain in the tracker.')
+                except TrackerError as exc:
+                    divider=tracker.config.get('next_divider')
+                    message=('Cards are ready, but storage needs another divider. Add '+divider+' physically, then confirm it in Storage & SKUs.'
+                             if str(exc).startswith('No installed divider slots') and divider else str(exc))
+                    return dict(ready=False,kind='storage',message=message,next_divider=divider,cards=[])
+            return dict(ready=True,kind='ready',message=f'{len(selected)} cards are ready to export.',cards=[])
+
     @app.post('/api/export')
     def export(body: Export):
         # Do not let sync reimport a file in between export and its archive move.

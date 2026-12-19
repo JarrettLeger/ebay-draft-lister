@@ -239,3 +239,10 @@ Descriptor IDs follow [eBay's trading-card condition documentation](https://deve
 
 
 The app opens to the full Draft lister dashboard with source-folder sync controls visible. Use **Focused card review** (or the Review workflow step) for the compact photo-and-fields workspace, then **Back to dashboard** to return.
+
+
+## Guided next step
+
+The dashboard and focused review show a sticky **Your next step** panel. It directs you through sync/identification, review, **Upload reviewed photos**, storage setup, and **Export eBay CSV**. The full sequence is available under **See all workflow steps** rather than competing with the main action. Photo upload hosts images on Cloudinary for eBay; it does not publish a listing.
+
+Export now performs a read-only preflight before writing CSVs, reserving storage SKUs, or moving originals. If card details/photos are ready but physical storage is full, the guide explains this and opens **Storage & SKUs**. Add the displayed divider physically, check its confirmation, and click **Enable**. Existing slots are not silently reused. Graded cards still require separately configured slab storage. After resolving storage, use the export action again. **Photos & details ready** is a card-readiness count, not a promise that storage has capacity.
