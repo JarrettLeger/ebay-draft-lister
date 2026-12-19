@@ -33,3 +33,8 @@ December 16 home-network and file-workflow increment: opt-in password-authentica
 
 
 Inventory tracker integration: a permanent SQLite allocation ledger assigns 25-card divider SKUs from existing workbook Storage sections. Exports put those SKUs in the Custom label column and update the workbook before archiving originals. Direct XLSX saves preserve existing records, formulas, tables and validation, stage/verify the result and keep backups; Excel is not a save-time dependency. Existing exports can be registered without regenerating drafts, with an old-label/SKU filing map. Tests cover rollover, reserved/shipped slots, conflicts, capacity, retries, idempotence, registration, raw XLSX preservation, unchanged live statuses/prices/notes, and literal formula-like text. Full suite: 117 tests passed; a real-workbook copy and the live saved tracker were read/recalculated in Excel to verify totals.
+
+
+### Export batch history
+
+`export_batches` preserves immutable JSON snapshots after durable CSV/tracker writes and before photo archival. GET `/api/batches` lists export summaries; GET `/api/batches/{id}` returns saved card details with canonical storage SKU decoration. Prior exports migrate idempotently from inventory and recoverable Trash references. The React workspace defaults to unexported cards; a separate read-only history viewer provides photo browsing and original CSV downloads. No external eBay synchronization is implied. Verification covers persistence across restart, multiple exports, edits/Trash independence, legacy recovery, missing CSVs, and a browser smoke check on isolated sample inventory.

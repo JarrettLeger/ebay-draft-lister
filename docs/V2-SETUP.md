@@ -201,3 +201,12 @@ Successful completed batch banners are hidden automatically in both inventory vi
 Blank prices no longer block draft export. They produce an empty Price cell, preserving the CSV column layout and any explicit prices on other cards. Review, title/print-run and uploaded-photo checks still apply. Set final prices in Seller Hub before publishing.
 
 When selected cards block export, the app now lists their names and exact outstanding checks beside the export controls. Review opens a blocked card directly. Keep only ready cards selected excludes unfinished selections without exporting or removing them.
+
+
+## Current work and saved batches
+
+The default **Current work** workspace shows unfinished cards. Exported cards stay saved and no longer clutter the next batch. Import or sync the next photos without clearing inventory. **All saved inventory** shows both finished and unfinished cards.
+
+Open **Batch history** above the review controls to choose a past export by date and card count, browse its cards and photos, see storage SKUs, or download the original CSV. Each successful export creates a persistent, read-only snapshot, independent of later inventory edits or recoverable Trash removal. Downloading a past CSV does not create new drafts; importing that CSV into eBay again can create duplicates.
+
+Older exports are recovered once from saved inventory/Trash export references. Their recovered details reflect those available at migration time rather than a guaranteed original snapshot. Missing CSV files are identified explicitly. Keep the app data folder, including SQLite, photos, and exports, together in backups. This history records CSV exports, not publication, sales, or current eBay draft status.

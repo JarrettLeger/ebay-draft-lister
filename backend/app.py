@@ -27,6 +27,7 @@ from .archive import archive_card
 from .descriptions import build_description, description_html
 from .home_access import HomeAccess
 from .source_names import rename_card
+from .batch_history import BatchHistory
 from .inventory_tracker import InventoryTracker, TrackerError, snapshot as tracker_snapshot, allocate as allocate_skus
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -74,6 +75,7 @@ def create_app(data_dir=None):
                 conn.execute('UPDATE cards SET payload=? WHERE id=?', (json.dumps(card), ident))
 
     tracker = InventoryTracker(root, connect)
+    history = BatchHistory(root, connect)
 
     def read(ident):
         with connect() as conn:
@@ -323,6 +325,23 @@ def create_app(data_dir=None):
     def cards():
         with connect() as conn:
             return [decorate(json.loads(row[0])) for row in conn.execute('SELECT payload FROM cards ORDER BY rowid DESC')]
+
+    @app.get('/api/batches')
+    def export_batches():
+        return history.list()
+
+    @app.get('/api/batches/{ident}')
+    def export_batch(ident: str):
+        batch = history.get(ident)
+        if not batch:
+            raise HTTPException(404, 'Batch not found')
+        # A history snapshot is deliberately not passed through mutable listing
+        # generation. Existing storage assignments can decorate older snapshots.
+        for card in batch['cards']:
+            assignment = tracker.assignment(card['id'])
+            if assignment:
+                card['storage_sku'] = assignment['sku']
+        return batch
 
     @app.post('/api/description')
     def generate_description(listing: Listing):
@@ -725,6 +744,16 @@ def create_app(data_dir=None):
                 except TrackerError as exc:
                     raise HTTPException(409, str(exc) + ' Recovery CSV saved; no originals moved. Retry after resolving the tracker problem.') from exc
             archive_warning_count = 0
+            with connect() as conn:
+                snapshots = []
+                for card in selected:
+                    snapshot = json.loads(json.dumps(card))
+                    snapshot.update(state='exported', last_export_id=export_id)
+                    assignment = planned.get(card['id']) or tracker.assignment(card['id'])
+                    if assignment:
+                        snapshot['storage_sku'] = assignment['sku']
+                    snapshots.append(snapshot)
+                history.record(conn, export_id, snapshots)
             for card in selected:
                 card['state'] = 'exported'
                 card['last_export_id'] = export_id
