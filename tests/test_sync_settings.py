@@ -30,6 +30,42 @@ def sync(client, pairing='consecutive'):
     return response.json()
 
 
+def test_sync_auto_identifies_only_new_surviving_pairs(workspace, monkeypatch):
+    from test_batches import finish
+    client, source, _ = workspace
+    monkeypatch.setenv('OPENAI_API_KEY', 'test')
+    calls = []
+    def extract(paths):
+        calls.append(len(paths))
+        return dict(player='Test Player', set_name='Test Set', year=2025, team='', parallel='',
+                    card_number='1', print_run=None, is_rookie=False, is_auto=False, is_relic=False,
+                    images_match=True, warnings=[]), {}
+    monkeypatch.setattr('backend.services.extract', extract)
+    photo(source/'first_front.jpg'); photo(source/'first_back.jpg')
+    result = client.post('/api/sync', json={'pairing':'named', 'auto_identify':True}).json()
+    assert result['paired']==1 and len(result['new_card_ids'])==1
+    assert result['identification_job']['ids']==result['new_card_ids']
+    assert finish(client)['failed']==0 and calls==[2]
+    first = client.get('/api/cards').json()[0]
+    assert first['listing']['player']=='Test Player' and first['listing']['description']
+    assert not first['listing']['reviewed']
+    repeated = client.post('/api/sync', json={'pairing':'named', 'auto_identify':True}).json()
+    assert repeated['new_card_ids']==[] and 'identification_job' not in repeated and calls==[2]
+    photo(source/'second_front.jpg'); photo(source/'second_back.jpg')
+    result = client.post('/api/sync', json={'pairing':'named', 'auto_identify':True}).json()
+    assert len(result['identification_job']['ids'])==1 and first['id'] not in result['identification_job']['ids']
+    assert finish(client)['failed']==0 and calls==[2,2]
+
+
+def test_auto_identification_missing_key_preserves_import_for_manual_retry(workspace):
+    client, source, _ = workspace
+    photo(source/'new.jpg')
+    result = client.post('/api/sync', json={'auto_identify':True}).json()
+    assert result['imported']==1 and 'identification_error' in result
+    assert len(client.get('/api/cards').json())==1 and client.get('/api/jobs').json()==[]
+    assert sync(client)['new_card_ids']==[]
+
+
 def test_default_folder_and_unreachable(tmp_path):
     client = TestClient(create_app(tmp_path))
     assert client.get('/api/config').json()['source_folder'] == DEFAULT_FOLDER

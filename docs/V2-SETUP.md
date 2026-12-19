@@ -210,3 +210,10 @@ The default **Current work** workspace shows unfinished cards. Exported cards st
 Open **Batch history** above the review controls to choose a past export by date and card count, browse its cards and photos, see storage SKUs, or download the original CSV. Each successful export creates a persistent, read-only snapshot, independent of later inventory edits or recoverable Trash removal. Downloading a past CSV does not create new drafts; importing that CSV into eBay again can create duplicates.
 
 Older exports are recovered once from saved inventory/Trash export references. Their recovered details reflect those available at migration time rather than a guaranteed original snapshot. Missing CSV files are identified explicitly. Keep the app data folder, including SQLite, photos, and exports, together in backups. This history records CSV exports, not publication, sales, or current eBay draft status.
+
+
+## Sync and identify in one step
+
+Take front/back photos, finish copying them to the configured NAS photo folder, then open **Add photos & tools** and click **Sync & identify new cards**. **Automatically identify new cards after sync** is enabled by default; turn it off to import without AI processing. This sends newly imported card photos to the selected OpenAI or Claude connection and uses API credits. Identification runs in the existing cancellable background queue and generates listing titles/descriptions; photo pairing and extracted details still require review.
+
+A repeat sync skips unchanged imported photos and does not re-identify existing cards. Newly added photos are handled on the next click; the folder is not watched continuously. If the AI connection is missing or identification fails, imported photos stay saved. Fix the connection and use **Identify new cards** to retry. Uploading listing photos and exporting the CSV remain separate steps.

@@ -111,5 +111,13 @@ def sync_folder(folder, pairing, photos, connect, lock):
                 front['warnings'].append(f'Pair suggested from {reason}; verify both photos before export')
                 conn.execute('UPDATE cards SET payload=? WHERE id=?', (json.dumps(front), front['id']))
                 conn.execute('DELETE FROM cards WHERE id=?', (back['id'],))
+                new_ids.add(front['id'])
                 result['paired'] += 1
+    # Resolve after pairing: back-card rows may have been merged/deleted. Never
+    # return previously identified cards for automatic, chargeable extraction.
+    with lock, connect() as conn:
+        result['new_card_ids'] = [card['id'] for payload, in conn.execute('SELECT payload FROM cards ORDER BY rowid')
+                                  if (card := json.loads(payload))['id'] in new_ids
+                                  and card['state'] in ('imported', 'needs_review')
+                                  and (not card['listing']['player'].strip() or not card['listing']['set_name'].strip())]
     return result

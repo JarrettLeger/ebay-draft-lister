@@ -309,13 +309,25 @@ def create_app(data_dir=None):
 
     class Sync(BaseModel):
         pairing: Literal['consecutive', 'named', 'none'] = 'consecutive'
+        auto_identify: bool = False
 
     @app.post('/api/sync')
     def sync(body: Sync):
         if not sync_lock.acquire(blocking=False):
             raise HTTPException(409, 'Folder sync is already running')
         try:
-            return sync_folder(settings.public()['source_folder'], body.pairing, photos, connect, lock)
+            with lock:
+                if body.auto_identify and worker and worker.is_alive():
+                    raise HTTPException(409, 'Wait for the current batch before syncing and identifying new photos')
+                result = sync_folder(settings.public()['source_folder'], body.pairing, photos, connect, lock)
+                if body.auto_identify and result['new_card_ids']:
+                    try:
+                        result['identification_job'] = start_batch(Batch(ids=result['new_card_ids'], operation='extract'))
+                    except HTTPException as exc:
+                        # Import has succeeded. Preserve it and offer manual retry
+                        # rather than making a successful sync look like a failure.
+                        result['identification_error'] = exc.detail
+                return result
         except (ValueError, OSError) as exc:
             raise HTTPException(400, str(exc) if isinstance(exc, ValueError) else 'Cannot access the source folder') from exc
         finally:
